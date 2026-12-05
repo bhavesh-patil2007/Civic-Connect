@@ -37,7 +37,11 @@ jobs:
         run: npm run lint
 
       - name: Run tests
-        run: npm test -- --pool=forks --poolOptions.forks.maxForks=2
+        run: |
+          npx vitest run src/utils src/hooks src/contexts src/security src/styles
+          npx vitest run src/firebase
+          npx vitest run src/components
+          npx vitest run src/pages
 
       - name: Build application
         run: npm run build

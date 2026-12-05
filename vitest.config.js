@@ -17,7 +17,8 @@ export default defineConfig({
     poolOptions: {
       forks: {
         isolate: true,
-        singleFork: true,
+        singleFork: false,
+        maxForks: 2,
       },
     },
   },
