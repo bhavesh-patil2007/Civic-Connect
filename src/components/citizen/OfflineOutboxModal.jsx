@@ -45,6 +45,11 @@ const stateBadgeConfig = {
     variant: 'destructive',
     icon: AlertCircle,
   },
+  [SYNC_STATES.CONFLICT]: {
+    label: 'Version Conflict',
+    variant: 'destructive',
+    icon: AlertCircle,
+  },
 }
 
 export function OfflineOutboxModal({
