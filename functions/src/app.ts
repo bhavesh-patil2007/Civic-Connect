@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import cors from 'cors'
 import express, { type ErrorRequestHandler, type Request } from 'express'
 import { ApiError } from './middleware/auth.js'
+import { createSlidingWindowRateLimiter } from './middleware/rateLimit.js'
 import { systemRouter } from './routes/system.js'
 import { publicRouter } from './routes/public.js'
 
@@ -61,6 +62,7 @@ app.use((req: CorrelatedRequest, res, next) => {
 app.get('/health', (_req, res) => {
   res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString(), projectId: projectEnvironment() } })
 })
+app.use('/api/v1', createSlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 }))
 app.use('/api/v1/system', systemRouter)
 app.use('/api/v1/public', publicRouter)
 app.use((_req, _res, next) => next(new ApiError(404, 'Route not found.', 'not_found')))

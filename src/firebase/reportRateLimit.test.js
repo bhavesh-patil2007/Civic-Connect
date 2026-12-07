@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   assertReportCooldownElapsed,
   getRemainingReportCooldownMs,
+  parseRateLimitError,
   REPORT_SUBMISSION_COOLDOWN_MS,
 } from './reportRateLimit'
 
@@ -34,5 +35,32 @@ describe('report submission cooldown', () => {
 
     expect(getRemainingReportCooldownMs(submittedAt, nextAllowedAt)).toBe(0)
     expect(() => assertReportCooldownElapsed(submittedAt, nextAllowedAt)).not.toThrow()
+  })
+
+  it('parses retryAfterSeconds from resource-exhausted and HTTP 429 payloads', () => {
+    expect(parseRateLimitError(null)).toEqual({
+      isRateLimited: false,
+      retryAfterSeconds: 0,
+    })
+
+    expect(
+      parseRateLimitError({
+        status: 429,
+        error: { code: 'rate_limit_exceeded', retryAfterSeconds: 17 },
+      })
+    ).toEqual({
+      isRateLimited: true,
+      retryAfterSeconds: 17,
+    })
+
+    expect(
+      parseRateLimitError({
+        code: 'resource-exhausted',
+        message: 'Please wait 42 seconds before submitting another report.',
+      })
+    ).toEqual({
+      isRateLimited: true,
+      retryAfterSeconds: 42,
+    })
   })
 })
