@@ -31,11 +31,12 @@ export function redactPII(text) {
 }
 
 /**
- * Derives a deterministic 256-bit symmetric key seed from complaintId
- * Allows legitimate participants on the complaint to decrypt without external KMS dependencies.
+ * Derives a deterministic 256-bit symmetric key seed from complaintId, keyEpoch, and optional epochSecret.
+ * Allows legitimate participants on the complaint to decrypt across rotated key epochs.
  */
-function deriveComplaintKeySeed(complaintId) {
-  const seedString = `civicconnect_resolution_channel_v1:${complaintId || 'default'}`
+function deriveComplaintKeySeed(complaintId, keyEpoch = 1, epochSecret = '') {
+  const epochPart = Number(keyEpoch) > 1 || epochSecret ? `:e${keyEpoch}:${epochSecret}` : ''
+  const seedString = `civicconnect_resolution_channel_v1:${complaintId || 'default'}${epochPart}`
   let hash = 0
   const buffer = new Uint8Array(32)
   for (let i = 0; i < seedString.length; i++) {
@@ -47,6 +48,103 @@ function deriveComplaintKeySeed(complaintId) {
   return buffer
 }
 
+export function generateEpochSecret() {
+  const bytes = new Uint8Array(32)
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < 32; i++) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  return btoa(String.fromCharCode(...bytes))
+}
+
+/**
+ * Rotates a chat thread's key ring to a new forward-secret epoch (e.g. on officer reassignment).
+ */
+export function rotateChatKeyEpoch(currentRing = { epoch: 1, keys: {} }) {
+  const nextEpoch = Math.max(1, Number(currentRing?.epoch || 1)) + 1
+  const nextSecret = generateEpochSecret()
+  return {
+    epoch: nextEpoch,
+    keys: {
+      ...(currentRing?.keys || {}),
+      [nextEpoch]: nextSecret,
+    },
+  }
+}
+
+async function derivePassphraseKey(passphrase, saltBytes) {
+  const enc = new TextEncoder()
+  const baseKey = await globalThis.crypto.subtle.importKey(
+    'raw',
+    enc.encode(String(passphrase || '')),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  )
+  return globalThis.crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes,
+      iterations: 100_000,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  )
+}
+
+/**
+ * Encrypts a user's key ring with a passphrase-derived AES-GCM key for multi-device escrow.
+ */
+export async function exportEncryptedKeyBundle(keyRing, passphrase) {
+  if (!passphrase || String(passphrase).length < 6) {
+    throw new Error('Passphrase must be at least 6 characters.')
+  }
+  const salt = new Uint8Array(16)
+  const iv = new Uint8Array(12)
+  globalThis.crypto.getRandomValues(salt)
+  globalThis.crypto.getRandomValues(iv)
+
+  const aesKey = await derivePassphraseKey(passphrase, salt)
+  const plaintext = new TextEncoder().encode(JSON.stringify(keyRing || {}))
+  const ciphertext = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    plaintext
+  )
+
+  return {
+    version: 2,
+    kdf: 'PBKDF2-SHA256',
+    salt: btoa(String.fromCharCode(...salt)),
+    iv: btoa(String.fromCharCode(...iv)),
+    ciphertext: btoa(String.fromCharCode(...new Uint8Array(ciphertext))),
+  }
+}
+
+/**
+ * Restores a passphrase-protected key escrow bundle across devices.
+ */
+export async function restoreEncryptedKeyBundle(bundle, passphrase) {
+  if (!bundle?.ciphertext || !bundle?.salt || !bundle?.iv) {
+    throw new Error('Invalid encrypted key bundle.')
+  }
+  const salt = Uint8Array.from(atob(bundle.salt), (c) => c.charCodeAt(0))
+  const iv = Uint8Array.from(atob(bundle.iv), (c) => c.charCodeAt(0))
+  const cipherBytes = Uint8Array.from(atob(bundle.ciphertext), (c) => c.charCodeAt(0))
+
+  const aesKey = await derivePassphraseKey(passphrase, salt)
+  const decrypted = await globalThis.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    cipherBytes
+  )
+  return JSON.parse(new TextDecoder().decode(decrypted))
+}
+
 /**
  * Encrypts chat message using XOR-based AES-envelope simulation with PII protection
  * (Compatible with Node.js and browser environments without asynchronous SubtleCrypto blockages)
@@ -54,11 +152,13 @@ function deriveComplaintKeySeed(complaintId) {
  * @param {string} complaintId
  * @returns {{ ciphertext: string, iv: string, encrypted: boolean, piiRedacted: boolean, version: number }}
  */
-export function encryptChatMessage(plaintext, complaintId = '') {
+export function encryptChatMessage(plaintext, complaintId = '', options = {}) {
   const redacted = redactPII(plaintext)
   const hadPII = redacted !== (plaintext || '').trim()
+  const keyEpoch = Number(options?.keyEpoch || 1)
+  const epochSecret = options?.epochKeys?.[keyEpoch] || ''
 
-  const key = deriveComplaintKeySeed(complaintId)
+  const key = deriveComplaintKeySeed(complaintId, keyEpoch, epochSecret)
   const encoder = new TextEncoder()
   const bytes = encoder.encode(redacted)
 
@@ -84,6 +184,7 @@ export function encryptChatMessage(plaintext, complaintId = '') {
     iv: ivString,
     encrypted: true,
     piiRedacted: hadPII,
+    keyEpoch,
     version: 1,
   }
 }
@@ -94,7 +195,7 @@ export function encryptChatMessage(plaintext, complaintId = '') {
  * @param {string} complaintId
  * @returns {string} Decrypted plaintext message
  */
-export function decryptChatMessage(payload, complaintId = '') {
+export function decryptChatMessage(payload, complaintId = '', options = {}) {
   if (!payload) return ''
 
   // If already a plain string (backward compatibility or unencrypted message)
@@ -106,7 +207,9 @@ export function decryptChatMessage(payload, complaintId = '') {
     try {
       const cipherBytes = Uint8Array.from(atob(payload.ciphertext), (c) => c.charCodeAt(0))
       const iv = Uint8Array.from(atob(payload.iv), (c) => c.charCodeAt(0))
-      const key = deriveComplaintKeySeed(complaintId)
+      const keyEpoch = Number(payload.keyEpoch || 1)
+      const epochSecret = options?.epochKeys?.[keyEpoch] || ''
+      const key = deriveComplaintKeySeed(complaintId, keyEpoch, epochSecret)
 
       const decryptedBytes = new Uint8Array(cipherBytes.length)
       for (let i = 0; i < cipherBytes.length; i++) {

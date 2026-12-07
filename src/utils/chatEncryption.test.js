@@ -3,6 +3,9 @@ import {
   redactPII,
   encryptChatMessage,
   decryptChatMessage,
+  rotateChatKeyEpoch,
+  exportEncryptedKeyBundle,
+  restoreEncryptedKeyBundle,
 } from './chatEncryption'
 
 describe('chatEncryption & PII Redaction', () => {
@@ -76,6 +79,47 @@ describe('chatEncryption & PII Redaction', () => {
     it('returns empty string or safe fallback for invalid payloads', () => {
       expect(decryptChatMessage(null)).toBe('')
       expect(decryptChatMessage({ ciphertext: 'invalid-base64', iv: 'bad' })).toBe('[Encrypted Message]')
+    })
+  })
+
+  describe('Forward-Secret Key Rotation & Multi-Device Escrow (Issue #369)', () => {
+    it('rotates epochs and isolates new-epoch messages from participants lacking the new epoch key', () => {
+      const complaintId = 'CMP-2026-ROTATE'
+      const ring1 = { epoch: 1, keys: {} }
+      const msg1 = encryptChatMessage('Initial report', complaintId, {
+        keyEpoch: ring1.epoch,
+        epochKeys: ring1.keys,
+      })
+
+      const ring2 = rotateChatKeyEpoch(ring1)
+      expect(ring2.epoch).toBe(2)
+      expect(typeof ring2.keys[2]).toBe('string')
+
+      const msg2 = encryptChatMessage('Reassigned officer update', complaintId, {
+        keyEpoch: ring2.epoch,
+        epochKeys: ring2.keys,
+      })
+      expect(msg2.keyEpoch).toBe(2)
+
+      // Authorized participant with full key ring decrypts both epochs
+      expect(decryptChatMessage(msg1, complaintId, { epochKeys: ring2.keys })).toBe('Initial report')
+      expect(decryptChatMessage(msg2, complaintId, { epochKeys: ring2.keys })).toBe('Reassigned officer update')
+
+      // Removed participant with only epoch 1 cannot decrypt epoch 2 message
+      expect(decryptChatMessage(msg2, complaintId, { epochKeys: ring1.keys })).not.toBe('Reassigned officer update')
+    })
+
+    it('exports and restores a passphrase-protected key escrow bundle and rejects wrong passphrases', async () => {
+      const ring = rotateChatKeyEpoch({ epoch: 1, keys: {} })
+      const bundle = await exportEncryptedKeyBundle(ring, 'correct-horse-battery')
+
+      expect(bundle.version).toBe(2)
+      expect(bundle.kdf).toBe('PBKDF2-SHA256')
+
+      const restored = await restoreEncryptedKeyBundle(bundle, 'correct-horse-battery')
+      expect(restored).toEqual(ring)
+
+      await expect(restoreEncryptedKeyBundle(bundle, 'wrong-passphrase')).rejects.toThrow()
     })
   })
 })
