@@ -18,9 +18,14 @@ import {
 } from 'lucide-react'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '@/firebase/services'
-import { formatEventDate, verifyAuditChain } from '@/firebase/complaintEvents'
+import {
+  buildAuditIntegrityProof,
+  formatEventDate,
+  verifyAuditChain,
+} from '@/firebase/complaintEvents'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 
 const ACTION_ICONS = {
   'Complaint submitted': CheckCircle2,
@@ -184,12 +189,68 @@ export function ComplaintAuditTimeline({
                   Integrity Mismatch
                 </Badge>
               )}
+              {chainVerification?.status === 'legacy' && (
+                <Badge
+                  variant="secondary"
+                  data-testid="audit-legacy-badge"
+                  className="text-xs font-medium"
+                >
+                  Legacy / Unchained
+                </Badge>
+              )}
+              {chainVerification && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="export-audit-proof-btn"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    const proof = buildAuditIntegrityProof(
+                      complaint,
+                      events,
+                      chainVerification
+                    )
+                    const blob = new Blob([JSON.stringify(proof, null, 2)], {
+                      type: 'application/json',
+                    })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `audit-proof-${proof.complaintId || 'complaint'}.json`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  }}
+                >
+                  Export Proof
+                </Button>
+              )}
               <Badge variant="outline" className="text-xs font-normal">
                 {events.length} {events.length === 1 ? 'event' : 'events'}
               </Badge>
             </div>
           )}
         </div>
+        {chainVerification?.status === 'tampered' &&
+          Array.isArray(chainVerification.errors) &&
+          chainVerification.errors.length > 0 && (
+            <div
+              data-testid="audit-tamper-diagnostics"
+              role="alert"
+              className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300"
+            >
+              <div className="font-semibold">
+                Tamper Diagnostics
+                {chainVerification.brokenAtIndex !== null &&
+                  ` (First break at event index ${chainVerification.brokenAtIndex})`}
+              </div>
+              <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                {chainVerification.errors.map((errMsg, idx) => (
+                  <li key={idx}>{errMsg}</li>
+                ))}
+              </ul>
+            </div>
+          )}
       </CardHeader>
       <CardContent className="pt-6">
         {loading ? (

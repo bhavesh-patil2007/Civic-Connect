@@ -379,5 +379,27 @@ describe('ComplaintAuditTimeline', () => {
       await new Promise((r) => setTimeout(r, 20))
     })
     expect(container.textContent).toContain('Integrity Mismatch')
+    const diagnostics = container.querySelector('[data-testid="audit-tamper-diagnostics"]')
+    expect(diagnostics).not.toBeNull()
+    expect(diagnostics.textContent).toContain('Payload hash mismatch')
+    expect(container.querySelector('[data-testid="export-audit-proof-btn"]')).not.toBeNull()
+  })
+
+  it('shows Legacy / Unchained badge when events lack cryptographic hashes', async () => {
+    await act(async () => {
+      renderComponent(
+        <ComplaintAuditTimeline
+          complaint={{ id: 'legacy-1' }}
+          events={[{ id: '1', action: 'Complaint submitted', timestamp: 1000 }]}
+        />
+      )
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+
+    const legacyBadge = container.querySelector('[data-testid="audit-legacy-badge"]')
+    expect(legacyBadge).not.toBeNull()
+    expect(legacyBadge.textContent).toContain('Legacy / Unchained')
   })
 })

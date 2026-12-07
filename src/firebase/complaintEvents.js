@@ -231,6 +231,7 @@ export async function verifyAuditChain(events = [], expectedHeadHash = null) {
   }
 
   const errors = []
+  let brokenAtIndex = null
   let expectedSeq = 1
   let expectedPrevHash = GENESIS_AUDIT_HASH
   let lastHash = GENESIS_AUDIT_HASH
@@ -239,12 +240,14 @@ export async function verifyAuditChain(events = [], expectedHeadHash = null) {
     const evt = chainedEvents[i]
 
     if (evt.sequence !== expectedSeq) {
+      if (brokenAtIndex === null) brokenAtIndex = i
       errors.push(
         `Sequence mismatch at index ${i}: expected ${expectedSeq}, found ${evt.sequence}`
       )
     }
 
     if (evt.prevHash !== expectedPrevHash) {
+      if (brokenAtIndex === null) brokenAtIndex = i
       errors.push(
         `Previous hash link broken at sequence ${evt.sequence}`
       )
@@ -261,6 +264,7 @@ export async function verifyAuditChain(events = [], expectedHeadHash = null) {
     })
 
     if (evt.eventHash !== recomputedHash) {
+      if (brokenAtIndex === null) brokenAtIndex = i
       errors.push(
         `Payload hash mismatch at sequence ${evt.sequence}: event may have been tampered with`
       )
@@ -272,6 +276,7 @@ export async function verifyAuditChain(events = [], expectedHeadHash = null) {
   }
 
   if (expectedHeadHash && lastHash !== expectedHeadHash) {
+    if (brokenAtIndex === null) brokenAtIndex = Math.max(0, chainedEvents.length - 1)
     errors.push(
       `Chain head hash mismatch: expected ${expectedHeadHash}, computed ${lastHash}`
     )
@@ -283,7 +288,25 @@ export async function verifyAuditChain(events = [], expectedHeadHash = null) {
     verifiedCount: chainedEvents.length,
     legacyCount: legacyEvents.length,
     headHash: lastHash,
+    expectedHeadHash: expectedHeadHash || null,
+    brokenAtIndex,
     errors,
+  }
+}
+
+export function buildAuditIntegrityProof(complaint = null, events = [], verification = null) {
+  return {
+    complaintId: complaint?.complaintId || complaint?.id || null,
+    verifiedAt: new Date().toISOString(),
+    status: verification?.status || 'unknown',
+    valid: Boolean(verification?.valid),
+    verifiedCount: verification?.verifiedCount ?? 0,
+    legacyCount: verification?.legacyCount ?? 0,
+    headHash: verification?.headHash ?? null,
+    expectedHeadHash: complaint?.auditChainHeadHash ?? null,
+    brokenAtIndex: verification?.brokenAtIndex ?? null,
+    errors: verification?.errors ?? [],
+    eventCount: Array.isArray(events) ? events.length : 0,
   }
 }
 
