@@ -41,6 +41,20 @@ vi.mock('./notifications', () => ({
 
 vi.mock('./complaintEvents', () => ({
   buildComplaintEvent: vi.fn((data) => ({ ...data, timestamp: 'SERVER_TIMESTAMP' })),
+  stageChainedComplaintEvent: vi.fn(async (transaction, _db, issueId, complaint, fields) => {
+    const sequence = (complaint?.auditEventCount || 0) + 1
+    const eventHash = 'a'.repeat(64)
+    const eventData = {
+      ...fields,
+      sequence,
+      prevHash: complaint?.auditChainHeadHash || '0'.repeat(64),
+      eventHash,
+      timestamp: 'SERVER_TIMESTAMP',
+    }
+    const eventRef = `issues/${issueId}/events/evt-${sequence}`
+    transaction.set(eventRef, eventData)
+    return { eventRef, eventData, auditEventCount: sequence, auditChainHeadHash: eventHash }
+  }),
 }))
 
 describe('Field Officer RBAC & Workload Synchronization (Issue #318)', () => {
