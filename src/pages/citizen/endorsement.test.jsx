@@ -33,16 +33,19 @@ function text(element) {
   if (Array.isArray(element)) return element.map(text).join('')
   return typeof element === 'string' ? element : element?.props ? text(element.props.children) : ''
 }
-const NEARBY_DUPLICATES_STATE_INDEX = 26
-const SIMILAR_DRAWER_OPEN_STATE_INDEX = 27
-
 function primeNearbyDuplicate() {
   runtime.cursor = 0
   ReportPage()
-  runtime.values[NEARBY_DUPLICATES_STATE_INDEX] = [
+
+  // Locate the nearby issue list rather than depending on a fixed hook index.
+  const duplicateIndex = runtime.values.findIndex(Array.isArray)
+  if (duplicateIndex < 0) throw new Error('Could not locate nearbyDuplicates state.')
+
+  runtime.values[duplicateIndex] = [
     { id: 'report-1', title: 'Lamp', endorsedBy: [], endorsementCount: 0 },
   ]
-  runtime.values[SIMILAR_DRAWER_OPEN_STATE_INDEX] = true
+  runtime.values[duplicateIndex + 1] = true
+  return duplicateIndex
 }
 
 function button() {
@@ -58,8 +61,7 @@ beforeEach(() => {
 })
 
 it('prevents overlapping clicks and renders the committed count', async () => {
-  primeNearbyDuplicate()
-  const dupIndex = NEARBY_DUPLICATES_STATE_INDEX
+  const dupIndex = primeNearbyDuplicate()
 
   let finish
   toggleUpvote.mockResolvedValue({ upvoted: true, upvotesCount: 2, upvoterUids: ['citizen-2', 'citizen-1'] })
@@ -75,8 +77,7 @@ it('prevents overlapping clicks and renders the committed count', async () => {
 })
 
 it('shows already endorsed when the server has a newer endorsement', async () => {
-  primeNearbyDuplicate()
-  const dupIndex = NEARBY_DUPLICATES_STATE_INDEX
+  const dupIndex = primeNearbyDuplicate()
 
   toggleUpvote.mockResolvedValue({ upvoted: true, upvotesCount: 1, upvoterUids: ['citizen-1'] })
   endorseComplaint.mockResolvedValue({ added: false, endorsed: true, endorsementCount: 1 })
@@ -87,8 +88,7 @@ it('shows already endorsed when the server has a newer endorsement', async () =>
 })
 
 it('keeps the local result unchanged and permits retry after a failed save', async () => {
-  primeNearbyDuplicate()
-  const dupIndex = NEARBY_DUPLICATES_STATE_INDEX
+  const dupIndex = primeNearbyDuplicate()
 
   vi.spyOn(console, 'error').mockImplementation(() => {})
   toggleUpvote.mockResolvedValue({ upvoted: true, upvotesCount: 1, upvoterUids: ['citizen-1'] })
