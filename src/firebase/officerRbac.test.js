@@ -44,7 +44,13 @@ vi.mock('./complaintEvents', () => ({
   stageChainedComplaintEvent: vi.fn(async (transaction, _db, issueId, complaint, fields) => {
     const sequence = (complaint?.auditEventCount || 0) + 1
     const eventHash = 'a'.repeat(64)
-    const eventData = { ...fields, sequence, prevHash: complaint?.auditChainHeadHash || '0'.repeat(64), eventHash, timestamp: 'SERVER_TIMESTAMP' }
+    const eventData = {
+      ...fields,
+      sequence,
+      prevHash: complaint?.auditChainHeadHash || '0'.repeat(64),
+      eventHash,
+      timestamp: 'SERVER_TIMESTAMP',
+    }
     const eventRef = `issues/${issueId}/events/evt-${sequence}`
     transaction.set(eventRef, eventData)
     return { eventRef, eventData, auditEventCount: sequence, auditChainHeadHash: eventHash }
