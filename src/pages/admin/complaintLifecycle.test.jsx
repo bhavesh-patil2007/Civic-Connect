@@ -3,6 +3,7 @@ import { AdminComplaintDetailsPage } from '@/pages/admin/AdminComplaintDetailsPa
 import { ComplaintDetailsPage } from '@/pages/citizen/ComplaintDetailsPage'
 import { Dialog } from '@/components/ui/dialog'
 import { Select } from '@/components/ui/select'
+import { ComplaintAuditTimeline } from '@/components/admin/ComplaintAuditTimeline'
 import toast from 'react-hot-toast'
 import { createTransactionStore } from '@/firebase/testSupport/transactionStore'
 
@@ -26,6 +27,18 @@ vi.mock('react', async original => ({
   },
   useEffect(effect) { if (!runtime.current.mounted) runtime.current.effects.push(effect) },
 }))
+vi.mock('@/components/admin/ComplaintAuditTimeline', () => ({
+  ComplaintAuditTimeline: ({ events = [] } = {}) => ({
+    type: 'mock-audit-timeline',
+    props: {
+      children: [
+        'Activity & Audit History',
+        ...events.flatMap((event) => [event.action || '', event.remarks || '', 'Citizen (Reporter)']),
+      ],
+    },
+  }),
+}))
+
 vi.mock('react-router-dom', () => ({ useParams: () => ({ id: 'legacy' }), useNavigate: () => vi.fn() }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'citizen-1' } }) }))
 vi.mock('@/firebase/services', () => ({ db: {}, auth: runtime.auth }))
@@ -103,6 +116,9 @@ function nodes(element) {
   return element?.props ? [element, ...nodes(element.props.children)] : []
 }
 function text(element) {
+  if (element?.type === ComplaintAuditTimeline) {
+    return text(ComplaintAuditTimeline(element.props))
+  }
   if (Array.isArray(element)) return element.map(text).join('')
   return typeof element === 'string' ? element : element?.props ? text(element.props.children) : ''
 }
