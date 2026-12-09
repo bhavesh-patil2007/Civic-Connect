@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     navigate: vi.fn(),
-    saveOfflineComplaint: vi.fn(async () => ({ localId: 'mock-offline-id' })),
+    enqueueOfflineSubmission: vi.fn(async () => ({ localReceiptId: 'mock-offline-id' })),
     runTransaction: vi.fn(),
     allocateComplaintId: vi.fn(async () => 'CMP-2026-1234'),
     addComplaintEventToBatch: vi.fn(),
@@ -33,8 +33,8 @@ vi.mock('@/hooks/useAuth', () => ({
 
 vi.mock('react-hot-toast', () => ({ default: mocks.toast }))
 
-vi.mock('@/utils/offlineQueue', () => ({
-  saveOfflineComplaint: mocks.saveOfflineComplaint,
+vi.mock('@/utils/offlineSyncQueue', () => ({
+  enqueueOfflineSubmission: mocks.enqueueOfflineSubmission,
 }))
 
 vi.mock('@/components/common/ComplaintLocationMap', () => ({
@@ -253,6 +253,7 @@ describe('ReportPage Jurisdiction & Ward Detection Integration (Issue #251)', ()
   it('includes wardId, ward, and zoneName in submission payload when submitting online', async () => {
     let committedPayload = null
     const mockTx = {
+      get: vi.fn(async () => ({ exists: () => false, data: () => ({}) })),
       set: vi.fn((_ref, data) => {
         if (data && data.complaintId) {
           committedPayload = data
@@ -366,8 +367,8 @@ describe('ReportPage Jurisdiction & Ward Detection Integration (Issue #251)', ()
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
 
-    expect(mocks.saveOfflineComplaint).toHaveBeenCalled()
-    const queuedData = mocks.saveOfflineComplaint.mock.calls[0][0]
+    expect(mocks.enqueueOfflineSubmission).toHaveBeenCalled()
+    const queuedData = mocks.enqueueOfflineSubmission.mock.calls[0][0]
     expect(queuedData.wardId).toBe('WARD-01')
     expect(queuedData.ward).toBe('WARD-01')
     expect(queuedData.zoneName).toBe('New Delhi Central Zone (Zone A)')
