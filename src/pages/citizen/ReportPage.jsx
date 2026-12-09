@@ -837,6 +837,7 @@ export function ReportPage() {
                 <Label htmlFor="title">{t('complaintTitle')} *</Label>
                 <Input
                   id="title"
+                  ref={titleInputRef}
                   placeholder={t('complaintTitlePlaceholder')}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
