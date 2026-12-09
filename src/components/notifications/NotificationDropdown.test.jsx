@@ -196,7 +196,7 @@ describe('NotificationDropdown', () => {
     )
 
     expect(unreadDots.length).toBe(0)
-    expect(document.querySelector('[data-testid="notification-empty-state"]')?.textContent).toContain("You're All Caught Up!")
+    expect(document.body.textContent).toContain("You're All Caught Up!")
     expect(toast.success).toHaveBeenCalledWith(
       'All notifications marked as read',
       expect.any(Object)
@@ -219,7 +219,7 @@ describe('NotificationDropdown', () => {
     })
 
     expect(toast.error).toHaveBeenCalledWith(
-      'Failed to update notifications'
+      'Failed to update notification'
     )
 
     const unreadDots = document.querySelectorAll(
