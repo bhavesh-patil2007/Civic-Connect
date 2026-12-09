@@ -133,10 +133,13 @@ it('reports earlier successful chunks when a later chunk fails', async () => {
   runtime.store = createTransactionStore(Object.fromEntries(complaints.map(({ id, ...data }) => ['issues/' + id, data])))
   runtime.failAt = 2
   const result = await bulkUpdateComplaintsStatus({ ...options, complaintIds: ids, complaints })
-  expect(result).toMatchObject({ success: false, count: 150, failedIds: ['c150'], conflictIds: [] })
+  expect(result).toMatchObject({ success: false, count: 100, conflictIds: [] })
+  expect(result.failedIds).toEqual(ids.slice(100))
   expect(runtime.store.read('issues/c0').status).toBe('In Progress')
+  expect(runtime.store.read('issues/c99').status).toBe('In Progress')
+  expect(runtime.store.read('issues/c100')).toEqual(original)
   expect(runtime.store.read('issues/c150')).toEqual(original)
-  expect(runtime.store.history).toHaveLength(450)
+  expect(runtime.store.history).toHaveLength(300)
 })
 
 it('writes only one event and notice for competing admins with the same snapshot', async () => {
