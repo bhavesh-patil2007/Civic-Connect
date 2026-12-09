@@ -26,7 +26,7 @@ if (files.length === 0) {
   process.exit(1)
 }
 
-const shardCount = Math.min(16, files.length)
+const shardCount = Math.min(24, files.length)
 const shards = Array.from({ length: shardCount }, () => ({ files: [], bytes: 0 }))
 for (const file of files) {
   const target = shards.reduce((best, shard, index, all) =>
@@ -43,7 +43,7 @@ for (let index = 0; index < shards.length; index += 1) {
   const result = spawnSync(
     process.execPath,
     [
-      '--max-old-space-size=2048',
+      '--max-old-space-size=3072',
       resolve('node_modules/vitest/vitest.mjs'),
       'run',
       '--pool=forks',
@@ -54,7 +54,7 @@ for (let index = 0; index < shards.length; index += 1) {
       cwd: root,
       env: {
         ...process.env,
-        NODE_OPTIONS: [process.env.NODE_OPTIONS, '--max-old-space-size=2048'].filter(Boolean).join(' '),
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, '--max-old-space-size=3072'].filter(Boolean).join(' '),
       },
       stdio: 'inherit',
     },
