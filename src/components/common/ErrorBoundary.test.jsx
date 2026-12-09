@@ -193,7 +193,7 @@ describe('ErrorBoundary - Retry', () => {
 
     // Error fallback should be displayed
     expect(container.textContent).toContain('Something went wrong')
-    expect(container.textContent).toContain('Try Again')
+    expect(container.textContent).toContain('Retry')
 
     const retryButton = Array.from(
       container.querySelectorAll('button')
