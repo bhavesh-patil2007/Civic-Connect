@@ -225,7 +225,7 @@ describe('Admin Intelligent Dispatch Assistant UI Integration', () => {
     })
 
     // Set only full-capacity or inactive candidates
-    const candidatesSetter = instance.setters[39]
+    const candidatesSetter = instance.setters[42]
     if (typeof candidatesSetter === 'function') {
       candidatesSetter([
         { id: 'off-busy', name: 'Officer Full', active: true, activeComplaints: 10, maxCapacity: 10 },
@@ -253,7 +253,7 @@ describe('Admin Intelligent Dispatch Assistant UI Integration', () => {
     })
 
     // Set candidates and selected candidate
-    const candidatesSetter = instance.setters[39]
+    const candidatesSetter = instance.setters[42]
     candidatesSetter(sampleOfficers)
 
     const selectedOfficerSetter = instance.setters[45]
