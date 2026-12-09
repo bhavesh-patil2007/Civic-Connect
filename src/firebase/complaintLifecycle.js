@@ -462,7 +462,7 @@ export async function submitResolutionForVerification(
       complaintId,
       complaint,
       {
-        actorUid: adminUser.uid,
+        actorUid: actorUser.uid,
         action: 'Submitted for verification',
         previousStatus: complaint.status,
         newStatus: 'Pending Verification',
@@ -479,24 +479,14 @@ export async function submitResolutionForVerification(
       submittedForVerificationBy: actorUser.uid,
       submittedForVerificationAt: now,
       workloadReleased: true,
+      auditEventCount: chained.auditEventCount,
+      auditChainHeadHash: chained.auditChainHeadHash,
       updatedAt: now,
     })
 
     if (officerRef && officerData) {
       decrementOfficerWorkloadIfNeeded(transaction, officerRef, officerData)
     }
-
-    const eventRef = doc(collection(firestoreDb, `issues/${complaintId}/events`))
-    transaction.set(
-      eventRef,
-      buildComplaintEvent({
-        actorUid: actorUser.uid,
-        action: 'Submitted for verification',
-        previousStatus: complaint.status,
-        newStatus: 'Pending Verification',
-        remarks: notes,
-      })
-    )
 
     if (complaint.reportedBy) {
       addNotificationToBatch(transaction, {
@@ -777,31 +767,31 @@ export async function reviewComplaintDispute(
       updates.workloadReleased = false
     }
 
-    transaction.update(complaintRef, updates)
-    if (shouldDecrementOnResolve) {
-      decrementOfficerWorkloadIfNeeded(transaction, officerRef, officerData)
-    } else if (shouldIncrementOnRework) {
-      incrementOfficerWorkloadIfNeeded(transaction, officerRef, officerData)
-    }
-
-    const eventRef = doc(collection(firestoreDb, `issues/${complaintId}/events`))
-    transaction.set(
-      eventRef,
-      buildComplaintEvent({
+    const chained = await stageChainedComplaintEvent(
+      transaction,
+      firestoreDb,
+      complaintId,
+      complaint,
+      {
         actorUid: adminUser.uid,
         action: outcome === 'UPHOLD_DISPUTE' ? 'Dispute upheld for rework' : 'Dispute overruled',
         previousStatus: 'Disputed',
         newStatus: nextStatus,
         remarks: trimmedRemarks,
-      })
+      }
     )
 
     updates.auditEventCount = chained.auditEventCount
     updates.auditChainHeadHash = chained.auditChainHeadHash
 
     transaction.update(complaintRef, updates)
+    if (shouldIncrementOnRework) {
+      incrementOfficerWorkloadIfNeeded(transaction, officerRef, officerData)
+    }
     if (nextStatus === 'Resolved') {
-      decrementOfficerWorkloadIfNeeded(transaction, officerRef, officerData)
+      if (shouldDecrementOnResolve) {
+        decrementOfficerWorkloadIfNeeded(transaction, officerRef, officerData)
+      }
       stageConsolidatedResolutionNotifications(
         transaction,
         firestoreDb,
