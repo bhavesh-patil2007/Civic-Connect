@@ -19,7 +19,8 @@
     "report:bundle-size": "node scripts/report-bundle-size.mjs",
     "postinstall": "node -e \"const fs = require('fs'); if (fs.existsSync('.env.example') && !fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');\"",
     "emulators:start": "npx --yes firebase-tools emulators:start --project demo-civic-connect",
-    "emulators:seed": "node scripts/seed-emulators.js"
+    "emulators:seed": "node scripts/seed-emulators.js",
+    "test:ci": "node scripts/run-vitest-shards.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.2.4",
