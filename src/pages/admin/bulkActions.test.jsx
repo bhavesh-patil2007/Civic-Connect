@@ -90,12 +90,18 @@ vi.mock('@/contexts/LanguageContext', () => ({
     t: (key) => {
       const translations = {
         bulkSelected: '{count} selected',
+        bulkMark: 'Mark',
+        statusInProgress: 'In Progress',
+        statusResolved: 'Resolved',
+        statusRejected: 'Rejected',
         bulkMarkInProgress: 'Bulk mark In Progress',
         bulkMarkResolved: 'Bulk mark Resolved',
         bulkClearSelection: 'Clear selection',
         bulkConfirmStatusUpdate: 'Confirm Bulk Status Update',
         bulkAffectedComplaints: 'Affected Complaints ({count})',
         bulkConfirmApply: 'Confirm & Apply',
+        cancel: 'Cancel',
+        pluralSuffix: 's',
         bulkUpdateFailed: 'Failed to perform bulk update. Please try again.',
         bulkStatusUpdated: 'Status updated to "{status}" for {count} report{plural}',
         selectAllComplaints: 'Select all complaints',
