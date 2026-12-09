@@ -175,7 +175,8 @@ service cloud.firestore {
           'imageUrl', 'photos', 'audioNote', 'endorsedBy', 'endorsementCount',
           'upvotedBy', 'upvotesCount', 'createdAt', 'updatedAt',
           'wardId', 'ward', 'wardName', 'zoneName',
-          'jurisdictionMismatch', 'jurisdictionAuditRemark'
+          'jurisdictionMismatch', 'jurisdictionAuditRemark',
+          'version', 'appliedIdempotencyKeys'
         ];
         // Workflow, assignment, audit and social fields may only be produced by
         // server-side/admin workflows. A reporter starts from a clean Pending doc.
@@ -225,6 +226,11 @@ service cloud.firestore {
                data.get('endorsementCount', 0) == 0 &&
                (data.get('upvotedBy', []) is list && data.get('upvotedBy', []).size() == 0) &&
                data.get('upvotesCount', 0) == 0 &&
+               data.get('version', 1) == 1 &&
+               data.get('appliedIdempotencyKeys', []) is list &&
+               data.get('appliedIdempotencyKeys', []).size() == 1 &&
+               data.appliedIdempotencyKeys[0] is string &&
+               data.appliedIdempotencyKeys[0].size() <= 128 &&
                data.createdAt == request.time &&
                data.updatedAt == request.time;
       }
@@ -235,8 +241,13 @@ service cloud.firestore {
         let changed = data.diff(previous).affectedKeys();
         let allowedFields = [
           'title', 'description', 'category', 'address',
-          'latitude', 'longitude', 'imageUrl', 'photos', 'audioNote', 'updatedAt'
+          'latitude', 'longitude', 'imageUrl', 'photos', 'audioNote', 'updatedAt',
+          'version', 'appliedIdempotencyKeys'
         ];
+        let previousVersion = previous.get('version', 1);
+        let previousKeys = previous.get('appliedIdempotencyKeys', []);
+        let nextKeys = data.get('appliedIdempotencyKeys', []);
+        let newKeyCount = nextKeys.toSet().difference(previousKeys.toSet()).size();
         return previous.status == 'Pending' &&
                data.status == 'Pending' &&
                changed.hasOnly(allowedFields) &&
@@ -257,6 +268,14 @@ service cloud.firestore {
                data.get('zoneName', null) == previous.get('zoneName', null) &&
                data.get('jurisdictionMismatch', null) == previous.get('jurisdictionMismatch', null) &&
                data.get('jurisdictionAuditRemark', null) == previous.get('jurisdictionAuditRemark', null) &&
+               data.get('version', previousVersion) == previousVersion + 1 &&
+               nextKeys is list &&
+               nextKeys.size() <= 20 &&
+               nextKeys.size() == min(previousKeys.size() + 1, 20) &&
+               nextKeys.size() == nextKeys.toSet().size() &&
+               newKeyCount == 1 &&
+               nextKeys.hasAll(previousKeys) ||
+               (previousKeys.size() == 20 && newKeyCount == 1) &&
                (!changed.hasAny(['title']) || isNonEmptyString(data.title, 200)) &&
                (!changed.hasAny(['description']) || isNonEmptyString(data.description, 2000)) &&
                (!changed.hasAny(['category']) || isNonEmptyString(data.category, 50)) &&
