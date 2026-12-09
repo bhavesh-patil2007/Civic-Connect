@@ -34,6 +34,7 @@ vi.mock('react', async original => ({
 vi.mock('react-router-dom', () => ({
   Navigate: () => null, useLocation: () => ({ pathname: '/dashboard' }),
 }))
+vi.mock('@/contexts/LanguageContext', () => ({ useLanguage: () => ({ t: (key) => key }) }))
 vi.mock('@/firebase/services', () => ({ auth: runtime.auth, db: {} }))
 vi.mock('firebase/auth', () => {
   const subscribe = (_auth, callback) => {
