@@ -1,5 +1,5 @@
 import { haversineDistance, parseCoordinates } from './geo'
-import { DEFAULT_DEPARTMENT_TARGETS } from './businessCalendarSla'
+import { DEFAULT_DEPARTMENT_TARGETS, DEFAULT_SLA_POLICY, calculateBusinessDurationMs } from './businessCalendarSla'
 
 function toMillis(ts) {
   if (!ts) return null
@@ -22,6 +22,15 @@ export function detectGeospatialHotspots(
     return { clusters: [], noiseCount: 0 }
   }
 
+  const requestedRadius = Number(epsilonMeters)
+  const maxRadiusMeters = Number.isFinite(requestedRadius) && requestedRadius > 0
+    ? Math.max(1, requestedRadius)
+    : 250
+  const requestedMinPoints = Number(minPoints)
+  const densityThreshold = Number.isInteger(requestedMinPoints) && requestedMinPoints >= 1
+    ? requestedMinPoints
+    : 3
+
   const points = []
   for (const c of complaints) {
     if (
@@ -34,7 +43,18 @@ export function detectGeospatialHotspots(
     }
     const coords = parseCoordinates(c)
     if (coords) {
-      points.push({ complaint: c, coords })
+      const latitude = (coords.lat * Math.PI) / 180
+      const longitude = (coords.lng * Math.PI) / 180
+      const earthRadius = 6_371_000
+      points.push({
+        complaint: c,
+        coords,
+        cartesian: {
+          x: earthRadius * Math.cos(latitude) * Math.cos(longitude),
+          y: earthRadius * Math.cos(latitude) * Math.sin(longitude),
+          z: earthRadius * Math.sin(latitude),
+        },
+      })
     }
   }
 
@@ -42,19 +62,45 @@ export function detectGeospatialHotspots(
     return { clusters: [], noiseCount: 0 }
   }
 
-  const maxRadiusMeters = Math.max(10, epsilonMeters)
+  // Index points in Earth-centred Cartesian grid cells. Any two points within
+  // epsilon are guaranteed to be in the same or an adjacent cell on each axis,
+  // reducing typical neighborhood queries from O(n) to O(local density).
+  const spatialGrid = new Map()
+  const cellKey = (x, y, z) =>
+    `${Math.floor(x / maxRadiusMeters)}:${Math.floor(y / maxRadiusMeters)}:${Math.floor(z / maxRadiusMeters)}`
+
+  points.forEach((point, index) => {
+    const key = cellKey(point.cartesian.x, point.cartesian.y, point.cartesian.z)
+    const bucket = spatialGrid.get(key) || []
+    bucket.push(index)
+    spatialGrid.set(key, bucket)
+  })
+
   const visited = new Uint8Array(points.length)
   const assigned = new Int32Array(points.length).fill(-1)
 
   const regionQuery = (idx) => {
-    const origin = points[idx].coords
+    const origin = points[idx]
+    const { x, y, z } = origin.cartesian
+    const cx = Math.floor(x / maxRadiusMeters)
+    const cy = Math.floor(y / maxRadiusMeters)
+    const cz = Math.floor(z / maxRadiusMeters)
     const neighbors = []
-    for (let j = 0; j < points.length; j += 1) {
-      const distMeters = haversineDistance(origin, points[j].coords)
-      if (distMeters !== null && distMeters <= maxRadiusMeters) {
-        neighbors.push(j)
+
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dz = -1; dz <= 1; dz += 1) {
+          const bucket = spatialGrid.get(`${cx + dx}:${cy + dy}:${cz + dz}`) || []
+          for (const candidateIndex of bucket) {
+            const distance = haversineDistance(origin.coords, points[candidateIndex].coords)
+            if (distance !== null && distance <= maxRadiusMeters) {
+              neighbors.push(candidateIndex)
+            }
+          }
+        }
       }
     }
+
     return neighbors
   }
 
@@ -65,7 +111,7 @@ export function detectGeospatialHotspots(
     visited[i] = 1
 
     const neighbors = regionQuery(i)
-    if (neighbors.length < minPoints) {
+    if (neighbors.length < densityThreshold) {
       continue
     }
 
@@ -74,12 +120,12 @@ export function detectGeospatialHotspots(
     const queue = [...neighbors]
     const queued = new Set(neighbors)
 
-    while (queue.length > 0) {
-      const curr = queue.shift()
+    for (let queueIndex = 0; queueIndex < queue.length; queueIndex += 1) {
+      const curr = queue[queueIndex]
       if (!visited[curr]) {
         visited[curr] = 1
         const currNeighbors = regionQuery(curr)
-        if (currNeighbors.length >= minPoints) {
+        if (currNeighbors.length >= densityThreshold) {
           for (const n of currNeighbors) {
             if (!queued.has(n)) {
               queued.add(n)
@@ -162,7 +208,16 @@ export function forecastSlaBreachRisk(
 ) {
   const targetHours = resolveTargetHours(complaint)
   const createdMs = toMillis(complaint?.createdAt) ?? nowMs
-  const elapsedHours = Math.max(0, (nowMs - createdMs) / 3_600_000)
+  const department = String(complaint?.department || '')
+  // SLA targets are business hours, not wall-clock hours. Exclude weekends,
+  // public holidays and department-specific schedule closures.
+  const elapsedBusinessMs = calculateBusinessDurationMs(
+    createdMs,
+    nowMs,
+    DEFAULT_SLA_POLICY,
+    department
+  )
+  const elapsedHours = Math.max(0, elapsedBusinessMs / 3_600_000)
   const remainingHours = targetHours - elapsedHours
 
   const velocityFactor = Math.max(0.5, Number(avgWardResolutionHours || targetHours) / targetHours)
