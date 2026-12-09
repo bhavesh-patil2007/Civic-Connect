@@ -33,7 +33,7 @@ it('shows the queued complaint count when the device is offline', () => {
 it('shows an active syncing message and pulsing indicator', () => {
   Object.assign(state, { isOnline: true, isSyncing: true })
   const { container } = render(<SyncStatusPill />)
-  expect(screen.getByRole('status')).toHaveTextContent('Syncing 2 complaints to municipal server')
+  expect(container.querySelector('[role="status"]')).toHaveTextContent('Syncing 2 complaints to municipal server')
   expect(container.querySelector('.animate-pulse')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /retrying/i })).toBeDisabled()
 })
