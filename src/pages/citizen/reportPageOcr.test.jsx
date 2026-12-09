@@ -39,6 +39,10 @@ vi.mock('@/firebase/storage', () => ({
   uploadComplaintAudio: vi.fn(),
 }))
 
+vi.mock('@/utils/aiTriage', () => ({
+  analyzeComplaintPhoto: vi.fn(async () => null),
+}))
+
 vi.mock('@/utils/ocr', async (importOriginal) => {
   const actual = await importOriginal()
 
