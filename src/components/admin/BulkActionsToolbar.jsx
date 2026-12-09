@@ -32,6 +32,7 @@ const statusTranslationKeys = {
   Pending: 'statusPending',
   'In Progress': 'statusInProgress',
   Resolved: 'statusResolved',
+  Reopened: 'statusReopened',
   Rejected: 'statusRejected',
 }
 
