@@ -25,7 +25,7 @@ beforeEach(() => {
 })
 
 it('shows the queued complaint count when the device is offline', () => {
-  render(<SyncStatusPill />)
+  const { container } = render(<SyncStatusPill />)
   expect(container.querySelector('[role="status"]')?.textContent).toContain('2 complaints waiting for connection')
   expect(screen.queryByRole('button', { name: /retry now/i })).toBeNull()
 })
