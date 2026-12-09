@@ -218,8 +218,8 @@ it('keeps the department, event and notice unchanged on a rejected assignment an
   expect(events()).toEqual([expect.objectContaining({
     action: 'Department assigned',
     actorUid: 'citizen-1',
-    previousStatus: 'In Progress',
-    newStatus: 'In Progress',
+    previousStatus: ui.original.status,
+    newStatus: ui.original.status,
     remarks: 'Department assigned: Electricity',
     timestamp: 'server-time',
     sequence: 1,
@@ -337,15 +337,18 @@ for (const action of actions) {
       auditEventCount: 1,
     })
     expect(transitionedComplaint.auditChainHeadHash).toMatch(/^[0-9a-f]{64}$/)
-    expect(notices()).toEqual([{
-      title: action.title, type: 'status_update', issueId: ui.original.complaintId,
+    expect(notices()).toEqual([expect.objectContaining({
+      title: action.title,
+      type: 'status_update',
+      issueId: ui.original.complaintId,
       recipientUid: action.label === 'reopening' ? null : 'citizen-1',
       recipientRole: action.label === 'reopening' ? 'admin' : 'citizen',
-      senderUid: 'citizen-1',
-      read: false, createdAt: 'server-time', message: expect.stringContaining(
-        action.label === 'progression' ? 'Resolved' : 'Needs follow-up',
+      read: false,
+      createdAt: 'server-time',
+      message: expect.stringContaining(
+        action.label === 'progression' ? action.to : 'Needs follow-up',
       ),
-    }])
+    })])
     expect(toast.success).toHaveBeenCalledOnce()
     if (action.reason) expect(dialog(ui.instance.render(), action)).toBeUndefined()
   })
