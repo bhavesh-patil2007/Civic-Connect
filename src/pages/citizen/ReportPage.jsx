@@ -495,16 +495,21 @@ export function ReportPage() {
         prev.map((c) => c.id === complaint.id
           ? {
               ...c,
-              userUpvoted: true,
+              userUpvoted: upvoteResult?.upvoted !== false,
               userEndorsed: true,
               ...(upvoteResult?.upvotesCount !== undefined ? { upvotesCount: upvoteResult.upvotesCount } : {}),
               ...(upvoteResult?.upvoterUids !== undefined ? { upvoterUids: upvoteResult.upvoterUids } : {}),
-              ...(endorseResult?.endorsementCount !== undefined ? { endorsementCount: endorseResult.endorsementCount } : {}),
+              endorsementCount: endorseResult?.endorsementCount ?? c.endorsementCount,
+              endorsedBy: Array.from(new Set([...(c.endorsedBy || []), user.uid])),
             }
           : c)
       )
 
-      toast.success(t('endorsementRecorded'))
+      if (endorseResult?.added === false) {
+        toast.info(t('alreadyEndorsed'))
+      } else {
+        toast.success(t('endorsementRecorded'))
+      }
     } catch (err) {
       console.error('Failed to support/endorse complaint:', err)
       setNearbyDuplicates(prevSnapshot)
