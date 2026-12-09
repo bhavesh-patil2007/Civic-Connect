@@ -196,7 +196,7 @@ describe('NotificationDropdown', () => {
     )
 
     expect(unreadDots.length).toBe(0)
-    expect(document.body.textContent).toContain('All caught up')
+    expect(document.querySelector('[data-testid="notification-empty-state"]')?.textContent).toContain("You're All Caught Up!")
     expect(toast.success).toHaveBeenCalledWith(
       'All notifications marked as read',
       expect.any(Object)
@@ -282,7 +282,7 @@ describe('NotificationDropdown', () => {
     )
 
     expect(emptyState).toBeTruthy()
-    expect(emptyState.textContent).toContain('All caught up!')
+    expect(emptyState.textContent).toContain("You're All Caught Up!")
     expect(emptyState.querySelector('svg')).toBeTruthy()
   })
 
