@@ -50,7 +50,7 @@ it('prevents overlapping clicks and renders the committed count', async () => {
   runtime.cursor = 0
   ReportPage() // populate default initial values
   // Find index of nearbyDuplicates (defaults to [])
-  const dupIndex = runtime.values.findIndex(v => Array.isArray(v) && v.length === 0)
+  const dupIndex = 26 // nearbyDuplicates state after the intervening refs
   runtime.values[dupIndex] = [{ id: 'report-1', title: 'Lamp', endorsedBy: [], endorsementCount: 0 }]
 
   let finish
