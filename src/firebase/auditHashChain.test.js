@@ -19,6 +19,29 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'server-time',
 }))
 
+
+async function buildTwoAuditEventsForVerification() {
+  const event1 = await buildChainedComplaintEvent({
+    sequence: 1,
+    prevHash: GENESIS_AUDIT_HASH,
+    actorUid: 'citizen-1',
+    action: 'Complaint submitted',
+    previousStatus: null,
+    newStatus: 'Pending',
+    remarks: 'Created',
+  })
+  const event2 = await buildChainedComplaintEvent({
+    sequence: 2,
+    prevHash: event1.eventHash,
+    actorUid: 'admin-1',
+    action: 'Status changed',
+    previousStatus: 'Pending',
+    newStatus: 'In Progress',
+    remarks: 'Assigned',
+  })
+  return { event1, event2 }
+}
+
 describe('Cryptographic Hash-Chain Audit Engine (Issue #320)', () => {
   beforeEach(() => {
     runtime.counter = 0
@@ -156,6 +179,31 @@ describe('Cryptographic Hash-Chain Audit Engine (Issue #320)', () => {
     const headMismatch = await verifyAuditChain([e1, e2, e3], 'f'.repeat(64))
     expect(headMismatch.valid).toBe(false)
     expect(headMismatch.status).toBe('tampered')
+  })
+
+
+  it('flags an entirely missing chain when the complaint metadata expects events', async () => {
+    const res = await verifyAuditChain([], {
+      auditEventCount: 2,
+      auditChainHeadHash: 'a'.repeat(64),
+    })
+    expect(res.valid).toBe(false)
+    expect(res.status).toBe('tampered')
+    expect(res.verifiedCount).toBe(0)
+    expect(res.expectedEventCount).toBe(2)
+    expect(res.brokenAtIndex).toBe(0)
+    expect(res.errors.join(' ')).toContain('Missing audit events')
+  })
+
+  it('flags a mismatch between the complaint event count and the verified chain', async () => {
+    const { event1, event2 } = await buildTwoAuditEventsForVerification()
+    const res = await verifyAuditChain([event1, event2], {
+      auditEventCount: 3,
+      auditChainHeadHash: event2.eventHash,
+    })
+    expect(res.valid).toBe(false)
+    expect(res.status).toBe('tampered')
+    expect(res.errors.join(' ')).toContain('Event count mismatch')
   })
 
   it('handles legacy unchained events gracefully', async () => {
