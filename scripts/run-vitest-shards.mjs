@@ -35,6 +35,8 @@ for (const file of files) {
   shards[target].bytes += statSync(file).size
 }
 
+let anyShardFailed = false
+
 for (let index = 0; index < shards.length; index += 1) {
   const shard = shards[index]
   console.log(`\n=== Vitest shard ${index + 1}/${shards.length}: ${shard.files.length} files ===\n`)
@@ -54,7 +56,12 @@ for (let index = 0; index < shards.length; index += 1) {
     console.error(result.error)
     process.exit(1)
   }
-  if (result.status !== 0) process.exit(result.status ?? 1)
+  if (result.status !== 0) anyShardFailed = true
+}
+
+if (anyShardFailed) {
+  console.error(`\nOne or more of ${shards.length} Vitest shards failed. All shards were still executed.\n`)
+  process.exit(1)
 }
 
 console.log(`\nAll ${files.length} Vitest files passed in ${shards.length} isolated shards.\n`)
