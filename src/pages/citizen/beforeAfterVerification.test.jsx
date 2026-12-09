@@ -188,11 +188,26 @@ describe('Before & After Visual Verification & 48h Dispute Window', () => {
       )
     })
 
-    // Expect satisfaction rating prompt banner
-    const promptBanner = container.querySelector('[data-testid="satisfaction-rating-prompt"]')
-    expect(promptBanner).not.toBeNull()
-    expect(promptBanner.textContent).toContain('Rate Your Resolution')
-    expect(promptBanner.textContent).toContain('1–5 stars')
+    // The current resolution feedback widget replaces the older rating banner
+    // and opens the full three-choice satisfaction survey on demand.
+    const feedbackWidget = container.querySelector('[data-testid="resolution-feedback-widget"]')
+    expect(feedbackWidget).not.toBeNull()
+    expect(feedbackWidget.textContent).toContain(
+      'Was this issue resolved satisfactorily by the municipal team?'
+    )
+    const shareButton = Array.from(feedbackWidget.querySelectorAll('button'))
+      .find((button) => button.textContent.includes('Share feedback'))
+    expect(shareButton).toBeDefined()
+
+    await act(async () => {
+      shareButton.click()
+    })
+
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog.textContent).toContain('Satisfied')
+    expect(dialog.textContent).toContain('Partially Satisfied')
+    expect(dialog.textContent).toContain('Unsatisfied')
   })
 
   it('enforces 48-hour Dispute Resolution window for reopening tickets', async () => {
