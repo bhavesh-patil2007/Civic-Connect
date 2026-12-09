@@ -1,6 +1,6 @@
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from './services'
-import { addComplaintEventToBatch } from './complaintEvents'
+import { stageChainedComplaintEvent } from './complaintEvents'
 import { addNotificationToBatch } from './notifications'
 
 export function assignComplaintDepartment(id, department, actorUid) {
@@ -20,13 +20,24 @@ export function assignComplaintDepartment(id, department, actorUid) {
     if (!current) throw new Error('Complaint no longer exists')
     if (current.department === department) return false
 
-    transaction.update(ref, { department, updatedAt: serverTimestamp() })
-    addComplaintEventToBatch(transaction, id, {
-      actorUid,
-      action: 'Department assigned',
-      previousStatus: current.status,
-      newStatus: current.status,
-      remarks: `Department assigned: ${department}`,
+    const chained = await stageChainedComplaintEvent(
+      transaction,
+      db,
+      id,
+      current,
+      {
+        actorUid,
+        action: 'Department assigned',
+        previousStatus: current.status,
+        newStatus: current.status,
+        remarks: `Department assigned: ${department}`,
+      }
+    )
+    transaction.update(ref, {
+      department,
+      updatedAt: serverTimestamp(),
+      auditEventCount: chained.auditEventCount,
+      auditChainHeadHash: chained.auditChainHeadHash,
     })
     if (current.reportedBy) {
       addNotificationToBatch(transaction, {
