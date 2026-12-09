@@ -23,6 +23,7 @@ import {
   exportWardScorecardsCsv,
 } from '@/utils/wardHealthScorecard'
 import { getNormalizedWards } from '@/utils/wardBoundaries'
+import { forecastSlaBreachRisk, summarizeHotspotsAndBreachRisk } from '@/utils/hotspotForecasting'
 import { MapContainer, TileLayer, Polygon, Tooltip, Popup, Marker } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import toast from 'react-hot-toast'
@@ -50,6 +51,7 @@ export function WardHealthScorecard({
   const [resolutionSpeed, setResolutionSpeed] = useState('all')
   const [selectedWardId, setSelectedWardId] = useState(null)
   const [exportingPdf, setExportingPdf] = useState(false)
+  const [highRiskOnly, setHighRiskOnly] = useState(false)
 
   const wards = useMemo(() => getNormalizedWards(), [])
 
@@ -71,6 +73,36 @@ export function WardHealthScorecard({
       resolutionSpeed,
     })
   }, [complaints, wards, timeWindow, category, resolutionSpeed])
+
+  const hotspotAnalytics = useMemo(() => {
+    const complaintsInScope = Array.isArray(filteredComplaints) ? filteredComplaints : []
+    const summary = summarizeHotspotsAndBreachRisk(complaintsInScope)
+    const forecasts = complaintsInScope
+      .filter((complaint) => String(complaint?.status || '').toLowerCase() !== 'resolved')
+      .map((complaint) => ({
+        complaint,
+        forecast: forecastSlaBreachRisk(complaint),
+      }))
+    const highRiskIds = new Set(
+      forecasts
+        .filter(({ forecast }) => ['high', 'critical'].includes(forecast.riskLevel))
+        .map(({ complaint }) => complaint.id || complaint.complaintId)
+        .filter(Boolean)
+    )
+    const visibleClusters = highRiskOnly
+      ? summary.clusters.filter((cluster) =>
+          (cluster.complaintIds || []).some((id) => highRiskIds.has(id))
+        )
+      : summary.clusters
+
+    return {
+      ...summary,
+      forecasts,
+      highRiskIds,
+      visibleClusters,
+      highRiskComplaintCount: highRiskIds.size,
+    }
+  }, [filteredComplaints, highRiskOnly])
 
   const handleExportCsv = () => {
     try {
@@ -104,6 +136,7 @@ export function WardHealthScorecard({
     setTimeWindow('all')
     setCategory('All')
     setResolutionSpeed('all')
+    setHighRiskOnly(false)
   }
 
   const mapCenter = [28.6139, 77.209]
@@ -401,6 +434,25 @@ export function WardHealthScorecard({
                 Density clustering and color-coded ward infrastructure grades (Green: Grade A, Blue: Grade B, Amber: Grade C, Red: Grade D)
               </CardDescription>
             </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-md border px-2 py-1" data-testid="hotspot-count">
+                {hotspotAnalytics.hotspotCount} hotspots
+              </span>
+              <span className="rounded-md border px-2 py-1" data-testid="high-breach-risk-count">
+                {hotspotAnalytics.highRiskComplaintCount} high-risk complaints
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant={highRiskOnly ? 'default' : 'outline'}
+                data-testid="high-breach-risk-filter"
+                aria-pressed={highRiskOnly}
+                onClick={() => setHighRiskOnly((current) => !current)}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {highRiskOnly ? 'Show all hotspots' : 'High breach risk'}
+              </Button>
+            </div>
             <div className="flex items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Grade A (&ge;85)
@@ -432,6 +484,31 @@ export function WardHealthScorecard({
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
+
+              {hotspotAnalytics.visibleClusters.map((cluster) => (
+                <Marker
+                  key={cluster.id}
+                  position={[cluster.centroid.lat, cluster.centroid.lng]}
+                  data-testid="hotspot-marker"
+                >
+                  <Popup>
+                    <div className="min-w-48 space-y-1.5 text-xs">
+                      <p className="font-semibold text-gray-900">Complaint hotspot</p>
+                      <p>{cluster.count} nearby complaints · {cluster.radiusMeters}m radius</p>
+                      <p>Dominant category: {cluster.dominantCategory}</p>
+                      <p>High-risk complaints: {(cluster.complaintIds || []).filter((id) => hotspotAnalytics.highRiskIds.has(id)).length}</p>
+                      {cluster.complaintIds?.length > 0 && (
+                        <details>
+                          <summary className="cursor-pointer font-medium">View complaint IDs</summary>
+                          <ul className="mt-1 list-disc pl-4">
+                            {cluster.complaintIds.map((id) => <li key={id}>{id}</li>)}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  </Popup>
+                </Marker>
+              ))}
 
               {wardScorecards.map((w) => {
                 const isSelected = selectedWardId === w.wardId
