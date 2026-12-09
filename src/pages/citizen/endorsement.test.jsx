@@ -35,7 +35,9 @@ function text(element) {
 }
 function button() {
   runtime.cursor = 0
-  return nodes(ReportPage()).find(node => node.props.onClick && text(node).includes('I also face this'))
+  return nodes(ReportPage()).find(
+    (node) => node.props.onClick && node.props['data-testid'] === 'support-btn-report-1'
+  )
 }
 
 beforeEach(() => {
