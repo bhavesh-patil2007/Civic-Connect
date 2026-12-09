@@ -138,7 +138,9 @@ it('keeps conflicts selected and remarks intact, then applies only the reviewed 
 
   await act(async () => {
     updateComplaints(current)
+  })
 
+  await act(async () => {
     resolve({
       success: false,
       count: 1,
