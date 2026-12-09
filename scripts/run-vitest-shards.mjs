@@ -26,7 +26,7 @@ if (files.length === 0) {
   process.exit(1)
 }
 
-const shardCount = Math.min(4, files.length)
+const shardCount = Math.min(8, files.length)
 const shards = Array.from({ length: shardCount }, () => ({ files: [], bytes: 0 }))
 for (const file of files) {
   const target = shards.reduce((best, shard, index, all) =>
