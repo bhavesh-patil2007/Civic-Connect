@@ -178,6 +178,7 @@ service cloud.firestore {
           'jurisdictionMismatch', 'jurisdictionAuditRemark',
           'version', 'appliedIdempotencyKeys'
         ];
+        let hasOCCMetadata = data.keys().hasAny(['version', 'appliedIdempotencyKeys']);
         // Workflow, assignment, audit and social fields may only be produced by
         // server-side/admin workflows. A reporter starts from a clean Pending doc.
         return hasValidReportRateLimit() &&
@@ -226,11 +227,13 @@ service cloud.firestore {
                data.get('endorsementCount', 0) == 0 &&
                (data.get('upvotedBy', []) is list && data.get('upvotedBy', []).size() == 0) &&
                data.get('upvotesCount', 0) == 0 &&
-               data.get('version', 1) == 1 &&
-               data.get('appliedIdempotencyKeys', []) is list &&
-               data.get('appliedIdempotencyKeys', []).size() == 1 &&
-               data.appliedIdempotencyKeys[0] is string &&
-               data.appliedIdempotencyKeys[0].size() <= 128 &&
+               (!hasOCCMetadata ||
+                 (data.keys().hasAll(['version', 'appliedIdempotencyKeys']) &&
+                  data.version == 1 &&
+                  data.appliedIdempotencyKeys is list &&
+                  data.appliedIdempotencyKeys.size() == 1 &&
+                  data.appliedIdempotencyKeys[0] is string &&
+                  data.appliedIdempotencyKeys[0].size() <= 128)) &&
                data.createdAt == request.time &&
                data.updatedAt == request.time;
       }
@@ -248,6 +251,7 @@ service cloud.firestore {
         let previousKeys = previous.get('appliedIdempotencyKeys', []);
         let nextKeys = data.get('appliedIdempotencyKeys', []);
         let newKeyCount = nextKeys.toSet().difference(previousKeys.toSet()).size();
+        let usesOCCMetadata = changed.hasAny(['version', 'appliedIdempotencyKeys']);
         let validIdempotencyAppend =
           previousKeys is list &&
           nextKeys is list &&
@@ -278,8 +282,10 @@ service cloud.firestore {
                data.get('zoneName', null) == previous.get('zoneName', null) &&
                data.get('jurisdictionMismatch', null) == previous.get('jurisdictionMismatch', null) &&
                data.get('jurisdictionAuditRemark', null) == previous.get('jurisdictionAuditRemark', null) &&
-               data.get('version', previousVersion) == previousVersion + 1 &&
-               validIdempotencyAppend &&
+               (!usesOCCMetadata ||
+                 (changed.hasAll(['version', 'appliedIdempotencyKeys']) &&
+                  data.version == previousVersion + 1 &&
+                  validIdempotencyAppend)) &&
                (!changed.hasAny(['title']) || isNonEmptyString(data.title, 200)) &&
                (!changed.hasAny(['description']) || isNonEmptyString(data.description, 2000)) &&
                (!changed.hasAny(['category']) || isNonEmptyString(data.category, 50)) &&
