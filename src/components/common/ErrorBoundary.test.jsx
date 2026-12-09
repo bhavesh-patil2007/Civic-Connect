@@ -177,7 +177,6 @@ describe('ErrorBoundary - Retry', () => {
 
     function FlakyChild() {
       if (shouldThrow) {
-        shouldThrow = false
         throw new Error('Test component failure')
       }
 
@@ -202,7 +201,8 @@ describe('ErrorBoundary - Retry', () => {
 
     expect(retryButton).not.toBeUndefined()
 
-    // Click retry
+    // Let the child recover only after the boundary's explicit retry action.
+    shouldThrow = false
     act(() => {
       retryButton.click()
     })
