@@ -125,7 +125,7 @@ it('does not apply staged writes if the commit fails', async () => {
 
 it('toggles upvote receipt and shard count up and down atomically', async () => {
   const up = await toggleUpvote('report-1', 'citizen-1', { shardId: '1' })
-  expect(up).toEqual({ upvoted: true, delta: 1 })
+  expect(up).toMatchObject({ upvoted: true, delta: 1, upvotesCount: 1, upvoterUids: ['citizen-1'] })
   expect(runtime.store.read('issues/report-1/upvotes/citizen-1')).toEqual({
     uid: 'citizen-1',
     createdAt: 'server-time',
@@ -133,7 +133,7 @@ it('toggles upvote receipt and shard count up and down atomically', async () => 
   expect(runtime.store.read('issues/report-1/upvoteShards/1').count).toBe(1)
 
   const down = await toggleUpvote('report-1', 'citizen-1', { shardId: '1' })
-  expect(down).toEqual({ upvoted: false, delta: -1 })
+  expect(down).toMatchObject({ upvoted: false, delta: -1, upvotesCount: 0, upvoterUids: [] })
   expect(runtime.store.read('issues/report-1/upvotes/citizen-1')).toBeUndefined()
   expect(runtime.store.read('issues/report-1/upvoteShards/1').count).toBe(0)
 })
