@@ -103,13 +103,6 @@ function nodes(element) {
   return element?.props ? [element, ...nodes(element.props.children)] : []
 }
 function text(element) {
-  if (typeof element?.type === 'function') {
-    try {
-      return text(element.type(element.props))
-    } catch {
-      // ignore
-    }
-  }
   if (Array.isArray(element)) return element.map(text).join('')
   return typeof element === 'string' ? element : element?.props ? text(element.props.children) : ''
 }
