@@ -55,6 +55,9 @@ vi.mock('@/firebase/notifications', () => ({
   getPushPermissionStatus: () => 'granted',
   requestPushPermission: vi.fn(),
   showNativeNotification: vi.fn(),
+  applyAdminReceipts: (notifications) => notifications,
+  subscribeAdminReceipts: vi.fn(() => vi.fn()),
+  markAdminNotificationsAsRead: vi.fn(async () => true),
 }))
 
 const mockUnsubscribe = vi.fn()
