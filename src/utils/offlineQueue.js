@@ -5,19 +5,23 @@ const DB_VERSION = 1
 const STORE_NAME = 'pending-complaints'
 
 function notifyQueueChanged() {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('offline-queue-updated'))
+  // Queue persistence must not fail in Node tests or server-rendered contexts.
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return
+
+  const EventConstructor = typeof Event === 'function' ? Event : window.Event
+  if (typeof EventConstructor === 'function') {
+    window.dispatchEvent(new EventConstructor('offline-queue-updated'))
   }
 }
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    if (!('indexedDB' in window)) {
+    if (typeof window === 'undefined' || !window.indexedDB) {
       reject(new Error('IndexedDB is not supported'))
       return
     }
 
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION)
 
     request.onupgradeneeded = () => {
       const db = request.result
