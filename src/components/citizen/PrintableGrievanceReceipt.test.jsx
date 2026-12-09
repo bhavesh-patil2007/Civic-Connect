@@ -134,7 +134,7 @@ describe('PrintableGrievanceReceipt Component', () => {
 
     expect(html).toContain('Municipal Grievance Receipt')
     expect(html).toContain('CivicConnect Municipal Corporation')
-    expect(html).toContain('ORIGINAL CITIZEN COPY')
+    expect(html).toContain('Original Citizen Copy')
   })
 
   it('displays the complaint tracking ID and submission date', () => {
