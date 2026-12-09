@@ -26,7 +26,7 @@ if (files.length === 0) {
   process.exit(1)
 }
 
-const shardCount = Math.min(4, files.length)
+const shardCount = Math.min(16, files.length)
 const shards = Array.from({ length: shardCount }, () => ({ files: [], bytes: 0 }))
 for (const file of files) {
   const target = shards.reduce((best, shard, index, all) =>
@@ -50,7 +50,14 @@ for (let index = 0; index < shards.length; index += 1) {
       '--poolOptions.forks.maxForks=1',
       ...shard.files,
     ],
-    { cwd: root, env: process.env, stdio: 'inherit' },
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, '--max-old-space-size=2048'].filter(Boolean).join(' '),
+      },
+      stdio: 'inherit',
+    },
   )
   if (result.error) {
     console.error(result.error)
