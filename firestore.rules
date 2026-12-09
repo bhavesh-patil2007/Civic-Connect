@@ -248,7 +248,17 @@ service cloud.firestore {
         let previousKeys = previous.get('appliedIdempotencyKeys', []);
         let nextKeys = data.get('appliedIdempotencyKeys', []);
         let newKeyCount = nextKeys.toSet().difference(previousKeys.toSet()).size();
-        return previous.status == 'Pending' &&
+        let validIdempotencyAppend =
+          previousKeys is list &&
+          nextKeys is list &&
+          nextKeys.size() <= 20 &&
+          nextKeys.size() == nextKeys.toSet().size() &&
+          newKeyCount == 1 &&
+          ((previousKeys.size() < 20 &&
+            nextKeys.size() == previousKeys.size() + 1 &&
+            nextKeys.hasAll(previousKeys)) ||
+           (previousKeys.size() == 20 && nextKeys.size() == 20));
+        return resource.data.status == 'Pending' &&
                data.status == 'Pending' &&
                changed.hasOnly(allowedFields) &&
                // Protected fields are strictly immutable during citizen edit
@@ -269,13 +279,7 @@ service cloud.firestore {
                data.get('jurisdictionMismatch', null) == previous.get('jurisdictionMismatch', null) &&
                data.get('jurisdictionAuditRemark', null) == previous.get('jurisdictionAuditRemark', null) &&
                data.get('version', previousVersion) == previousVersion + 1 &&
-               nextKeys is list &&
-               nextKeys.size() <= 20 &&
-               nextKeys.size() == min(previousKeys.size() + 1, 20) &&
-               nextKeys.size() == nextKeys.toSet().size() &&
-               newKeyCount == 1 &&
-               nextKeys.hasAll(previousKeys) ||
-               (previousKeys.size() == 20 && newKeyCount == 1) &&
+               validIdempotencyAppend &&
                (!changed.hasAny(['title']) || isNonEmptyString(data.title, 200)) &&
                (!changed.hasAny(['description']) || isNonEmptyString(data.description, 2000)) &&
                (!changed.hasAny(['category']) || isNonEmptyString(data.category, 50)) &&
