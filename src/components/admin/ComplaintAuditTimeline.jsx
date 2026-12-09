@@ -56,7 +56,7 @@ export function ComplaintAuditTimeline({
       setChainVerification(null)
       return undefined
     }
-    verifyAuditChain(events, complaint?.auditChainHeadHash || null)
+    verifyAuditChain(events, complaint || null)
       .then((res) => {
         if (active) setChainVerification(res)
       })
