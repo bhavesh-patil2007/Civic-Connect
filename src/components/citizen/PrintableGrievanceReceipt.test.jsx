@@ -132,7 +132,7 @@ describe('PrintableGrievanceReceipt Component', () => {
       />
     )
 
-    expect(html).toContain('MUNICIPAL GRIEVANCE RECEIPT')
+    expect(html).toContain('Municipal Grievance Receipt')
     expect(html).toContain('CivicConnect Municipal Corporation')
     expect(html).toContain('ORIGINAL CITIZEN COPY')
   })
@@ -265,7 +265,7 @@ describe('PrintableGrievanceReceipt Component', () => {
       <PrintableGrievanceReceipt complaint={sparseComplaint} />
     )
 
-    expect(html).toContain('MUNICIPAL GRIEVANCE RECEIPT')
+    expect(html).toContain('Municipal Grievance Receipt')
     expect(html).toContain('Minimal Complaint')
     expect(html).toContain('PENDING')
     expect(html).not.toContain('undefined')
