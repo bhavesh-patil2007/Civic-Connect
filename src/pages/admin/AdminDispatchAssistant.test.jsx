@@ -200,7 +200,7 @@ describe('Admin Intelligent Dispatch Assistant UI Integration', () => {
     })
 
     // Set officer candidates into instance state
-    const candidatesSetter = instance.setters[39]
+    const candidatesSetter = instance.setters[42]
     if (typeof candidatesSetter === 'function') {
       candidatesSetter(sampleOfficers)
     }
@@ -256,7 +256,7 @@ describe('Admin Intelligent Dispatch Assistant UI Integration', () => {
     const candidatesSetter = instance.setters[39]
     candidatesSetter(sampleOfficers)
 
-    const selectedOfficerSetter = instance.setters[42]
+    const selectedOfficerSetter = instance.setters[45]
     selectedOfficerSetter({
       officerId: 'off-1',
       name: 'Inspector Rajesh',
