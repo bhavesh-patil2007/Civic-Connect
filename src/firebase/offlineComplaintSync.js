@@ -1,3 +1,4 @@
+import { sanitizeText, sanitizeMarkdown } from '@/utils/sanitize'
 import {
   collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query,
   runTransaction, serverTimestamp, startAt, where,
@@ -11,29 +12,6 @@ import { uploadComplaintPhoto, uploadComplaintAudio, deleteComplaintEvidence } f
 import { getWardById } from '@/utils/wardBoundaries'
 import { resolveJurisdictionRouting } from './wardRouting'
 
-/**
- * Normalize user-provided plain text before persisting an offline submission.
- * Rendering layers must still escape text when presenting it in the UI.
- */
-function sanitizeText(value) {
-  if (typeof value !== 'string') return ''
-  return value
-    .normalize('NFKC')
-    .replace(/[\\u0000-\\u001f\\u007f]/g, ' ')
-    .replace(/\\s+/g, ' ')
-    .trim()
-}
-
-/**
- * Preserve Markdown formatting while escaping raw HTML so a description cannot
- * inject executable markup when a downstream Markdown renderer is used.
- */
-function sanitizeMarkdown(value) {
-  return sanitizeText(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-}
 
 export function normalizePhotoFile(complaint) {
   const photo = complaint?.photoFile || complaint?.photoBlob
