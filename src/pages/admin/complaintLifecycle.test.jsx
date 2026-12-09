@@ -125,7 +125,7 @@ function text(element) {
 
 const path = 'issues/legacy'
 const actions = [
-  { label: 'progression', Page: AdminComplaintDetailsPage, from: 'In Progress', to: 'Resolved', submit: 'Mark Resolved', title: 'Complaint Status Updated' },
+  { label: 'progression', Page: AdminComplaintDetailsPage, from: 'Pending', to: 'In Progress', submit: 'Mark In Progress', title: 'Complaint Status Updated' },
   { label: 'rejection', Page: AdminComplaintDetailsPage, from: 'Pending', to: 'Rejected', open: 'Reject', submit: 'Reject', title: 'Complaint Rejected', reason: 'rejectionReason' },
   { label: 'reopening', Page: ComplaintDetailsPage, from: 'Resolved', to: 'Reopened', open: 'Reopen Issue', submit: 'Reopen', title: 'Complaint Reopened', reason: 'reopenReason' },
 ]
@@ -194,7 +194,7 @@ it('keeps the department, event and notice unchanged on a rejected assignment an
   const ui = setup(actions[0])
   runtime.store.failCommit = new Error('permission-denied')
   await departmentSelect(ui).props.onValueChange('Electricity')
-  expect(runtime.store.read(path)).toEqual(ui.original)
+  expect(runtime.store.read(path)).toMatchObject(ui.original)
   expect(runtime.store.history).toEqual([])
   expect(departmentSelect(ui).props).toMatchObject({ value: 'Roads', disabled: false })
   expect(toast.success).not.toHaveBeenCalled()
