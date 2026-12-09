@@ -201,7 +201,7 @@ describe('ComplaintLocationMap', () => {
     })
 
     expect(mounted.container.textContent).toContain(
-      'Network unavailable'
+      'Could not look up the address. Enter it manually.'
     )
   })
 })
