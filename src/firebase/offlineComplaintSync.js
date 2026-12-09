@@ -203,7 +203,8 @@ export function syncOfflineComplaint(complaint, session, options = {}) {
             newStatus: currentIssue.status || 'Pending',
             remarks: 'Citizen edits synchronized from the offline queue.',
           })
-          transaction.set(receiptRef, { createdAt: serverTimestamp() })
+          // The applied idempotency key on the issue makes replay a no-op;
+          // do not create a create-only offline receipt for an update operation.
           transactionSucceeded = true
           return
         }
