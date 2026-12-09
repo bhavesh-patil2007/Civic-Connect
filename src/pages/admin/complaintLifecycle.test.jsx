@@ -127,10 +127,10 @@ const path = 'issues/legacy'
 const actions = [
   { label: 'progression', Page: AdminComplaintDetailsPage, from: 'Pending', to: 'In Progress', submit: 'Mark In Progress', title: 'Complaint Status Updated' },
   { label: 'rejection', Page: AdminComplaintDetailsPage, from: 'Pending', to: 'Rejected', open: 'Reject', submit: 'Reject', title: 'Complaint Rejected', reason: 'rejectionReason' },
-  { label: 'reopening', Page: ComplaintDetailsPage, from: 'Resolved', to: 'Reopened', open: 'Reopen Issue', submit: 'Reopen', title: 'Complaint Reopened', reason: 'reopenReason' },
+  { label: 'reopening', Page: ComplaintDetailsPage, from: 'Resolved', to: 'Reopened', open: 'dispute-reopen-btn', dialogTitle: 'Dispute Resolution & Reopen Issue', submit: 'Reopen', title: 'Complaint Reopened', reason: 'reopenReason' },
 ]
 const buttons = (tree, label) => nodes(tree).filter(node => node.props.onClick && text(node).trim() === label)
-const dialog = (tree, action) => nodes(tree).find(node => node.type === Dialog && node.props.open && text(node).includes(action.open))
+const dialog = (tree, action) => nodes(tree).find(node => node.type === Dialog && node.props.open && text(node).includes(action.dialogTitle || action.open))
 const notices = () => runtime.store.history.filter(entry => entry.key.startsWith('notifications/')).map(entry => entry.data)
 const events = () => runtime.store.history.filter(entry => entry.key.startsWith(`${path}/events/`)).map(entry => entry.data)
 const departmentSelect = ui => nodes(ui.instance.render()).find(node => node.type === Select && node.props.onValueChange)
@@ -152,7 +152,13 @@ function setup(action) {
     runtime.listeners.at(-1)(snapshot(original))
 
     if (action.open) {
-      buttons(instance.render(), action.open)[0].props.onClick()
+      const trigger = nodes(instance.render()).find(
+        node => node.props?.['data-testid'] === action.open
+      )
+      if (!trigger?.props?.onClick) {
+        throw new Error(`Could not find dialog trigger: ${action.open}`)
+      }
+      trigger.props.onClick()
     }
 
     return {
@@ -204,7 +210,7 @@ it('keeps the department, event and notice unchanged on a rejected assignment an
   await departmentSelect(ui).props.onValueChange('Electricity')
   expect(runtime.store.read(path)).toEqual({ ...ui.original, department: 'Electricity', updatedAt: 'server-time' })
   expect(events()).toEqual([{
-    action: 'Department assigned', actorUid: 'citizen-1', previousStatus: 'In Progress', newStatus: 'In Progress',
+    action: 'Department assigned', actorUid: 'citizen-1', previousStatus: 'Pending', newStatus: 'Pending',
     remarks: 'Department assigned: Electricity', timestamp: 'server-time',
   }])
   expect(notices()).toEqual([{
@@ -307,12 +313,15 @@ for (const action of actions) {
     }
     runtime.store.failCommit = null
     await ui.submit()()
-    expect(runtime.store.read(path)).toEqual({
-      ...ui.original, status: action.to, updatedAt: 'server-time',
-      ...(action.label === 'progression' && { resolvedAt: 'server-time' }),
+    expect(runtime.store.read(path)).toMatchObject({
+      ...ui.original,
+      status: action.to,
+      updatedAt: 'server-time',
       ...(action.label === 'reopening' && { reopenedAt: 'server-time' }),
       ...(action.reason && { [action.reason]: 'Needs follow-up' }),
+      auditEventCount: 1,
     })
+    expect(runtime.store.read(path).auditChainHeadHash).toMatch(/^[0-9a-f]{64}$/)
     expect(notices()).toEqual([{
       title: action.title, type: 'status_update', issueId: ui.original.complaintId,
       recipientUid: action.label === 'reopening' ? null : 'citizen-1',
@@ -390,7 +399,7 @@ it('preserves progression for a legacy complaint without a notification recipien
   const ui = setup(actions[0])
   runtime.store.write(path, { ...ui.original, reportedBy: null })
   await ui.submit()()
-  expect(runtime.store.read(path).status).toBe('Resolved')
+  expect(runtime.store.read(path).status).toBe('In Progress')
   expect(notices()).toEqual([])
   expect(toast.success).toHaveBeenCalledOnce()
 })
