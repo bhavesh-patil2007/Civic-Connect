@@ -10,6 +10,7 @@ import { addNotificationToBatch } from './notifications'
 import { uploadComplaintPhoto, uploadComplaintAudio, deleteComplaintEvidence } from './storage'
 import { getWardById } from '@/utils/wardBoundaries'
 import { resolveJurisdictionRouting } from './wardRouting'
+import { applyOptimisticMutation, generateIdempotencyKey } from '@/utils/offlineConcurrency'
 
 export function normalizePhotoFile(complaint) {
   const photo = complaint?.photoFile || complaint?.photoBlob
@@ -71,8 +72,15 @@ export function normalizeAudioBlob(complaint) {
 
 export function syncOfflineComplaint(complaint, session, options = {}) {
   const { localId, userId } = complaint
+  const operationType = String(complaint?.operationType || 'create').toLowerCase()
+  const targetIssueId = complaint?.targetIssueId || complaint?.issueId || localId
   const issueRef = doc(db, 'issues', localId)
   const receiptRef = doc(db, 'users', userId, 'offlineComplaintReceipts', localId)
+  const idempotencyKey =
+    complaint?.idempotencyKey || generateIdempotencyKey(localId, operationType)
+  const expectedVersion = Number.isInteger(Number(complaint?.expectedVersion))
+    ? Number(complaint.expectedVersion)
+    : 1
   const uploadPhoto = options.uploadPhoto || uploadComplaintPhoto
   const uploadAudio = options.uploadAudio || uploadComplaintAudio
   const deleteEvidence = options.deleteEvidence || deleteComplaintEvidence
@@ -147,15 +155,76 @@ export function syncOfflineComplaint(complaint, session, options = {}) {
           return
         }
 
+        if (operationType === 'update') {
+          const targetRef = doc(db, 'issues', targetIssueId)
+          const currentSnapshot = await transaction.get(targetRef)
+          assertCurrentSession()
+          if (!currentSnapshot.exists()) {
+            const conflict = new Error('The complaint no longer exists on the server.')
+            conflict.code = 'VERSION_CONFLICT'
+            conflict.expectedVersion = expectedVersion
+            conflict.serverVersion = null
+            conflict.serverSnapshot = null
+            throw conflict
+          }
+
+          const currentIssue = currentSnapshot.data()
+          const mutation = complaint?.mutation || complaint?.updates || {}
+          const allowedMutationFields = new Set([
+            'title', 'description', 'category', 'address',
+            'latitude', 'longitude', 'imageUrl', 'photos', 'audioNote',
+          ])
+          const invalidFields = Object.keys(mutation).filter((field) => !allowedMutationFields.has(field))
+          if (invalidFields.length > 0) {
+            throw new Error(`Unsupported offline complaint update fields: ${invalidFields.join(', ')}`)
+          }
+
+          const result = applyOptimisticMutation(
+            currentIssue,
+            mutation,
+            { expectedVersion, idempotencyKey }
+          )
+          if (result.idempotentReplay) {
+            transaction.set(receiptRef, { createdAt: serverTimestamp() })
+            transactionSucceeded = true
+            return
+          }
+
+          transaction.update(targetRef, {
+            ...mutation,
+            version: result.document.version,
+            appliedIdempotencyKeys: result.document.appliedIdempotencyKeys,
+            updatedAt: serverTimestamp(),
+          })
+          addComplaintEventToBatch(transaction, targetIssueId, {
+            actorUid: userId,
+            action: 'Complaint edited offline',
+            previousStatus: currentIssue.status || 'Pending',
+            newStatus: currentIssue.status || 'Pending',
+            remarks: 'Citizen edits synchronized from the offline queue.',
+          })
+          transaction.set(receiptRef, { createdAt: serverTimestamp() })
+          transactionSucceeded = true
+          return
+        }
+
         // Older uploads have no receipt. Check the first owned document at or
         // after this ID, since the rules deny point reads of missing complaints.
         const legacy = await getDocsFromServer(query(collection(db, 'issues'),
           where('reportedBy', '==', userId), orderBy(documentId()), startAt(localId), limit(1)))
         assertCurrentSession()
         if (legacy.docs[0]?.id === localId) {
-          transaction.set(receiptRef, { createdAt: serverTimestamp() })
-          transactionSucceeded = true
-          return
+          const existingSnapshot = await transaction.get(issueRef)
+          const existingKeys = existingSnapshot.exists()
+            ? existingSnapshot.data()?.appliedIdempotencyKeys || []
+            : []
+          // A replay whose idempotency key is already recorded is a safe no-op.
+          // Legacy rows without metadata are acknowledged to avoid duplicate creates.
+          if (!existingKeys.includes(idempotencyKey) || existingSnapshot.exists()) {
+            transaction.set(receiptRef, { createdAt: serverTimestamp() })
+            transactionSucceeded = true
+            return
+          }
         }
 
         const rateLimitRef = doc(db, 'reportRateLimits', userId)
@@ -192,6 +261,8 @@ export function syncOfflineComplaint(complaint, session, options = {}) {
 
         const issueData = {
           complaintId,
+          version: 1,
+          appliedIdempotencyKeys: [idempotencyKey],
           ...(complaint.localReceiptId ? { localReceiptId: complaint.localReceiptId } : {}),
           title: sanitizeText(complaint.title),
           description: sanitizeMarkdown(complaint.description),
