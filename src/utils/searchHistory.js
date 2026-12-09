@@ -96,7 +96,9 @@ export function removeRecentSearch(userId, queryToRemove) {
 export function clearRecentSearches(userId) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(getStorageKey(userId))
+      // Persist an explicit empty list so callers never observe stale history
+      // if a browser storage shim does not implement removeItem correctly.
+      window.localStorage.setItem(getStorageKey(userId), JSON.stringify([]))
     }
     return []
   } catch (error) {
