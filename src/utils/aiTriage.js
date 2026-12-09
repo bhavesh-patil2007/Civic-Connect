@@ -85,7 +85,13 @@ export async function fileToBase64(file) {
 
   const mimeType = file.type || 'image/jpeg'
 
-  if (typeof FileReader !== 'undefined') {
+  // FileReader accepts only real Blob/File instances. Blob-like objects used
+  // by integrations and tests should use their arrayBuffer implementation.
+  if (
+    typeof FileReader !== 'undefined' &&
+    typeof Blob !== 'undefined' &&
+    file instanceof Blob
+  ) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () => {
@@ -102,10 +108,20 @@ export async function fileToBase64(file) {
     })
   }
 
-  // Node.js or ArrayBuffer fallback
+  // ArrayBuffer fallback works for real files and Blob-like adapters in Node.
   if (typeof file.arrayBuffer === 'function') {
     const buffer = await file.arrayBuffer()
-    const base64Data = Buffer.from(buffer).toString('base64')
+    const bytes = new Uint8Array(buffer)
+    let base64Data
+    if (typeof Buffer !== 'undefined') {
+      base64Data = Buffer.from(bytes).toString('base64')
+    } else if (typeof btoa === 'function') {
+      let binary = ''
+      for (const byte of bytes) binary += String.fromCharCode(byte)
+      base64Data = btoa(binary)
+    } else {
+      throw new Error('No base64 encoder is available in this environment')
+    }
     return { base64Data, mimeType }
   }
 
