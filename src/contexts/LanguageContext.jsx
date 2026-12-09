@@ -16,6 +16,14 @@ const LanguageContext = createContext(null)
 const translations = { en, hi }
 const STORAGE_KEY = 'civic-connect-language'
 
+const fallbackSetLanguage = () => {}
+const fallbackTranslate = (key) => translations.en[key] ?? key
+const FALLBACK_LANGUAGE_CONTEXT = {
+  language: 'en',
+  setLanguage: fallbackSetLanguage,
+  t: fallbackTranslate,
+}
+
 function getStoredLanguage() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -91,11 +99,7 @@ export function useLanguage() {
   }
 
   if (!context) {
-    return {
-      language: 'en',
-      setLanguage: () => {},
-      t: (key) => translations.en[key] ?? key,
-    }
+    return FALLBACK_LANGUAGE_CONTEXT
   }
 
   return context
