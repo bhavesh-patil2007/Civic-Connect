@@ -315,31 +315,17 @@ export function ReportPage() {
         setAiTriageResult(triage)
         setTriageSeverity(triage.severity || 'Medium')
 
-        let populated = false
-        setCategory((prevCat) => {
-          if (!prevCat && triage.category) {
-            populated = true
-            return triage.category
-          }
-          return prevCat
-        })
-        setTitle((prevTitle) => {
-          if (!prevTitle?.trim() && triage.suggestedTitle) {
-            populated = true
-            return triage.suggestedTitle
-          }
-          return prevTitle
-        })
-        setDescription((prevDesc) => {
-          if (!prevDesc?.trim() && triage.suggestedDescription) {
-            populated = true
-            return triage.suggestedDescription
-          }
-          return prevDesc
-        })
-        if (populated) {
-          setAiAutoPopulated(true)
-        }
+        // React may defer functional state updaters until after this callback,
+        // so side effects must not be recorded from inside those updater functions.
+        const willPopulate =
+          (!category && Boolean(triage.category)) ||
+          (!title?.trim() && Boolean(triage.suggestedTitle)) ||
+          (!description?.trim() && Boolean(triage.suggestedDescription))
+
+        setCategory((prevCat) => prevCat || triage.category || prevCat)
+        setTitle((prevTitle) => prevTitle?.trim() ? prevTitle : (triage.suggestedTitle || prevTitle))
+        setDescription((prevDesc) => prevDesc?.trim() ? prevDesc : (triage.suggestedDescription || prevDesc))
+        if (willPopulate) setAiAutoPopulated(true)
       })
       .catch((err) => {
         console.error('AI triage failed:', err)
