@@ -177,7 +177,6 @@ describe('ErrorBoundary - Retry', () => {
 
     function FlakyChild() {
       if (shouldThrow) {
-        shouldThrow = false
         throw new Error('Test component failure')
       }
 
@@ -194,7 +193,7 @@ describe('ErrorBoundary - Retry', () => {
 
     // Error fallback should be displayed
     expect(container.textContent).toContain('Something went wrong')
-    expect(container.textContent).toContain('Try Again')
+    expect(container.textContent).toContain('Retry')
 
     const retryButton = Array.from(
       container.querySelectorAll('button')
@@ -202,7 +201,8 @@ describe('ErrorBoundary - Retry', () => {
 
     expect(retryButton).not.toBeUndefined()
 
-    // Click retry
+    // Let the child recover only after the boundary's explicit retry action.
+    shouldThrow = false
     act(() => {
       retryButton.click()
     })
