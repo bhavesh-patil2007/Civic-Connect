@@ -33,10 +33,22 @@ function text(element) {
   if (Array.isArray(element)) return element.map(text).join('')
   return typeof element === 'string' ? element : element?.props ? text(element.props.children) : ''
 }
+const NEARBY_DUPLICATES_STATE_INDEX = 26
+const SIMILAR_DRAWER_OPEN_STATE_INDEX = 27
+
+function primeNearbyDuplicate() {
+  runtime.cursor = 0
+  ReportPage()
+  runtime.values[NEARBY_DUPLICATES_STATE_INDEX] = [
+    { id: 'report-1', title: 'Lamp', endorsedBy: [], endorsementCount: 0 },
+  ]
+  runtime.values[SIMILAR_DRAWER_OPEN_STATE_INDEX] = true
+}
+
 function button() {
   runtime.cursor = 0
   return nodes(ReportPage()).find(
-    (node) => node.props.onClick && node.props['data-testid'] === 'support-btn-report-1'
+    (node) => node.props?.onClick && node.props['data-testid'] === 'support-btn-report-1'
   )
 }
 
@@ -46,12 +58,8 @@ beforeEach(() => {
 })
 
 it('prevents overlapping clicks and renders the committed count', async () => {
-  // Prime state dynamically so cooldown/rate-limiting additions don't shift index
-  runtime.cursor = 0
-  ReportPage() // populate default initial values
-  // Find index of nearbyDuplicates (defaults to [])
-  const dupIndex = 26 // nearbyDuplicates state after the intervening refs
-  runtime.values[dupIndex] = [{ id: 'report-1', title: 'Lamp', endorsedBy: [], endorsementCount: 0 }]
+  primeNearbyDuplicate()
+  const dupIndex = NEARBY_DUPLICATES_STATE_INDEX
 
   let finish
   endorseComplaint.mockReturnValue(new Promise(resolve => { finish = resolve }))
@@ -66,10 +74,8 @@ it('prevents overlapping clicks and renders the committed count', async () => {
 })
 
 it('shows already endorsed when the server has a newer endorsement', async () => {
-  runtime.cursor = 0
-  ReportPage()
-  const dupIndex = runtime.values.findIndex(v => Array.isArray(v) && v.length === 0)
-  runtime.values[dupIndex] = [{ id: 'report-1', title: 'Lamp', endorsedBy: [], endorsementCount: 0 }]
+  primeNearbyDuplicate()
+  const dupIndex = NEARBY_DUPLICATES_STATE_INDEX
 
   endorseComplaint.mockResolvedValue({ added: false, endorsedBy: ['citizen-1'], endorsementCount: 1 })
   await button().props.onClick()
