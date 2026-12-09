@@ -58,6 +58,26 @@ vi.mock('@/utils/offlineQueue', () => ({
   markComplaintSyncing: async () => true,
   markComplaintPending: async () => true,
 }))
+vi.mock('@/utils/offlineSyncQueue', () => ({
+  SYNC_STATES: { QUEUED: 'queued', SYNCING: 'syncing', FAILED: 'failed' },
+  calculateBackoffMs: vi.fn(() => 2000),
+  getPendingSubmissionsForSync: vi.fn(async () => []),
+  getQueuedSubmissions: vi.fn(async () => []),
+  registerBackgroundSync: vi.fn(),
+  removeSyncedSubmission: vi.fn(),
+  updateSubmissionState: vi.fn(async () => true),
+}))
+vi.mock('@/utils/syncLock', () => ({
+  withOfflineSyncLock: async (callback, lockName = 'civic_connect_offline_sync_lock') => {
+    const request = globalThis.navigator?.locks?.request
+    if (typeof request === 'function') {
+      return request.call(globalThis.navigator.locks, lockName, { ifAvailable: true }, lock =>
+        lock ? callback() : false
+      )
+    }
+    return callback()
+  },
+}))
 vi.mock('firebase/firestore', () => ({
   doc: (ref, ...parts) => parts.length ? parts.join('/') : `${ref}/${++runtime.id}`,
   collection: (_db, name) => name,
