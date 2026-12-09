@@ -86,7 +86,12 @@ vi.mock('firebase/firestore', () => ({
   startAt: value => ['startAt', value],
   limit: () => [],
   where: (field, _op, value) => [field, value],
-  query: (name, ...filters) => ({ name, filters: Object.fromEntries(filters) }),
+  query: (name, ...filters) => ({
+    name,
+    filters: Object.fromEntries(
+      filters.filter((constraint) => Array.isArray(constraint) && constraint.length === 2)
+    ),
+  }),
   getDocsFromServer: async ({ name, filters }) => ({
     docs: runtime.store.read(`${name}/${filters.startAt}`)?.reportedBy === filters.reportedBy
       ? [{ id: filters.startAt }] : [],
