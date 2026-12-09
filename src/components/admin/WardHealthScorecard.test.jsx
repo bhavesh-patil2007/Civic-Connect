@@ -109,6 +109,35 @@ describe('WardHealthScorecard Component', () => {
     expect(container.textContent).toContain('Citizen Satisfaction (CSI)')
   })
 
+  it('renders DBSCAN hotspot markers and filters to high SLA breach risk', async () => {
+    const createdAt = new Date(Date.now() - 72 * 60 * 60 * 1000)
+    const hotspotComplaints = [
+      { id: 'hot-1', latitude: 28.6139, longitude: 77.2090, category: 'Water Leakage', department: 'Water', status: 'Pending', createdAt },
+      { id: 'hot-2', latitude: 28.6140, longitude: 77.2091, category: 'Water Leakage', department: 'Water', status: 'Pending', createdAt },
+      { id: 'hot-3', latitude: 28.6138, longitude: 77.2089, category: 'Potholes & Road Damage', department: 'Water', status: 'Pending', createdAt },
+    ]
+
+    await act(async () => {
+      root.render(<WardHealthScorecard complaints={hotspotComplaints} />)
+    })
+
+    expect(container.querySelectorAll('[data-testid="hotspot-marker"]')).toHaveLength(1)
+    expect(container.querySelector('[data-testid="hotspot-count"]').textContent).toContain('1 hotspots')
+    expect(container.querySelector('[data-testid="high-breach-risk-count"]').textContent).toContain('3 high-risk complaints')
+
+    const filter = container.querySelector('[data-testid="high-breach-risk-filter"]')
+    expect(filter).not.toBeNull()
+    expect(filter.getAttribute('aria-pressed')).toBe('false')
+
+    await act(async () => {
+      filter.click()
+    })
+
+    expect(filter.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelectorAll('[data-testid="hotspot-marker"]')).toHaveLength(1)
+    expect(container.textContent).toContain('Show all hotspots')
+  })
+
   it('renders interactive filter controls and allows time window filtering', async () => {
     await act(async () => {
       root.render(<WardHealthScorecard complaints={mockComplaints} />)
