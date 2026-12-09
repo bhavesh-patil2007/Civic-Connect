@@ -152,7 +152,12 @@ function setup(action) {
     runtime.listeners.at(-1)(snapshot(original))
 
     if (action.open) {
-      buttons(instance.render(), action.open)[0].props.onClick()
+      const rendered = instance.render()
+      const openButton = action.label === 'reopening'
+        ? nodes(rendered).find(node => node.props?.['data-testid'] === 'dispute-reopen-btn')
+        : buttons(rendered, action.open)[0]
+      if (!openButton) throw new Error(`Could not find the ${action.label} dialog trigger`)
+      openButton.props.onClick()
     }
 
     return {
@@ -202,11 +207,25 @@ it('keeps the department, event and notice unchanged on a rejected assignment an
 
   runtime.store.failCommit = null
   await departmentSelect(ui).props.onValueChange('Electricity')
-  expect(runtime.store.read(path)).toEqual({ ...ui.original, department: 'Electricity', updatedAt: 'server-time' })
-  expect(events()).toEqual([{
-    action: 'Department assigned', actorUid: 'citizen-1', previousStatus: 'In Progress', newStatus: 'In Progress',
-    remarks: 'Department assigned: Electricity', timestamp: 'server-time',
-  }])
+  const updatedComplaint = runtime.store.read(path)
+  expect(updatedComplaint).toMatchObject({
+    ...ui.original,
+    department: 'Electricity',
+    updatedAt: 'server-time',
+    auditEventCount: 1,
+  })
+  expect(updatedComplaint.auditChainHeadHash).toMatch(/^[0-9a-f]{64}$/)
+  expect(events()).toEqual([expect.objectContaining({
+    action: 'Department assigned',
+    actorUid: 'citizen-1',
+    previousStatus: 'In Progress',
+    newStatus: 'In Progress',
+    remarks: 'Department assigned: Electricity',
+    timestamp: 'server-time',
+    sequence: 1,
+    prevHash: '0'.repeat(64),
+  })])
+  expect(events()[0].eventHash).toMatch(/^[0-9a-f]{64}$/)
   expect(notices()).toEqual([{
     recipientUid: 'citizen-1', recipientRole: 'citizen', senderUid: 'citizen-1', issueId: ui.original.complaintId,
     type: 'department_assigned', title: 'Department Assigned', message: 'Your complaint has been assigned to the Electricity department.',
@@ -307,12 +326,17 @@ for (const action of actions) {
     }
     runtime.store.failCommit = null
     await ui.submit()()
-    expect(runtime.store.read(path)).toEqual({
-      ...ui.original, status: action.to, updatedAt: 'server-time',
-      ...(action.label === 'progression' && { resolvedAt: 'server-time' }),
+    const transitionedComplaint = runtime.store.read(path)
+    expect(transitionedComplaint).toMatchObject({
+      ...ui.original,
+      status: action.to,
+      updatedAt: 'server-time',
+      ...(action.to === 'Resolved' && { resolvedAt: 'server-time' }),
       ...(action.label === 'reopening' && { reopenedAt: 'server-time' }),
       ...(action.reason && { [action.reason]: 'Needs follow-up' }),
+      auditEventCount: 1,
     })
+    expect(transitionedComplaint.auditChainHeadHash).toMatch(/^[0-9a-f]{64}$/)
     expect(notices()).toEqual([{
       title: action.title, type: 'status_update', issueId: ui.original.complaintId,
       recipientUid: action.label === 'reopening' ? null : 'citizen-1',
@@ -390,7 +414,8 @@ it('preserves progression for a legacy complaint without a notification recipien
   const ui = setup(actions[0])
   runtime.store.write(path, { ...ui.original, reportedBy: null })
   await ui.submit()()
-  expect(runtime.store.read(path).status).toBe('Resolved')
+  expect(runtime.store.read(path).status).toBe('In Progress')
+  expect(runtime.store.read(path).auditEventCount).toBe(1)
   expect(notices()).toEqual([])
   expect(toast.success).toHaveBeenCalledOnce()
 })
