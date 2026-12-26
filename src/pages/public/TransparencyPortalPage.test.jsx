@@ -3,15 +3,24 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { getDocs } from 'firebase/firestore'
 import { TransparencyPortalPage } from './TransparencyPortalPage'
+import { clearMemoryQueryCache, clearQueryCacheByNamespace } from '@/utils/reportQueryCache'
 
 vi.mock('@/firebase/services', () => ({ db: {} }))
 vi.mock('firebase/firestore', () => ({
-  collection: vi.fn(), query: vi.fn(), orderBy: vi.fn(), limit: vi.fn(), getDocs: vi.fn(),
+  collection: vi.fn(),
+  query: vi.fn(),
+  orderBy: vi.fn(),
+  limit: vi.fn(),
+  where: vi.fn(),
+  Timestamp: { fromMillis: (ms) => ({ seconds: Math.floor(ms / 1000), nanoseconds: (ms % 1000) * 1e6, toMillis: () => ms }) },
+  getDocs: vi.fn(),
 }))
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn() } }))
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  clearMemoryQueryCache()
+  await clearQueryCacheByNamespace('public-transparency')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

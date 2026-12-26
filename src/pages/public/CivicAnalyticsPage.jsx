@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore'
+import { collection, getDocs, limit, orderBy, query, Timestamp, where } from 'firebase/firestore'
+import {
+  createNormalizedQueryKey,
+  executeSwrDeltaQuery,
+  subscribeQueryCacheInvalidation,
+} from '@/utils/reportQueryCache'
 import { MapContainer, TileLayer, Polygon, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -211,18 +216,57 @@ export function CivicAnalyticsPage() {
       () => {}
     )
 
-    // 2. Bounded recent window (300 issues max) purely for spatial heatmap coordinate plotting
-    getDocs(query(collection(db, 'issues'), orderBy('createdAt', 'desc'), limit(300)))
-      .then((snap) => {
-        setSampleIssues(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-        setLoading(false)
-      })
-      .catch(() => {
+    // 2. Bounded recent window (300 issues max) purely for spatial heatmap coordinate plotting with SWR delta cache
+    let active = true
+    const cacheKey = createNormalizedQueryKey('civic-analytics-heatmap', { limit: 300 })
+
+    const runHeatmapLoad = (forceRevalidate = false) => {
+      executeSwrDeltaQuery({
+        cacheKey,
+        namespace: 'civic-analytics-heatmap',
+        forceRevalidate,
+        mergeOptions: { sortField: 'createdAt', direction: 'desc', maxItems: 300 },
+        fetchFull: async () => {
+          const snap = await getDocs(query(collection(db, 'issues'), orderBy('createdAt', 'desc'), limit(300)))
+          return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        },
+        fetchDelta: async (watermarkMs) => {
+          const cursorTs = Timestamp?.fromMillis ? Timestamp.fromMillis(watermarkMs) : new Date(watermarkMs)
+          const snap = await getDocs(
+            query(
+              collection(db, 'issues'),
+              where('updatedAt', '>', cursorTs),
+              orderBy('updatedAt', 'desc'),
+              limit(300)
+            )
+          )
+          return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        },
+        onData: (records) => {
+          if (!active) return
+          setSampleIssues(records)
+          setLoading(false)
+        },
+      }).catch(() => {
+        if (!active) return
         setSampleIssues([])
         setLoading(false)
       })
+    }
 
-    return () => unsubStats()
+    runHeatmapLoad(false)
+    const unsubscribeCache = subscribeQueryCacheInvalidation(
+      () => {
+        if (active) runHeatmapLoad(true)
+      },
+      { namespace: 'civic-analytics-heatmap' }
+    )
+
+    return () => {
+      active = false
+      unsubStats()
+      unsubscribeCache()
+    }
   }, [])
 
   // Derive KPIs from `stats/global` first, falling back to bounded sample if `stats/global` isn't initialized yet

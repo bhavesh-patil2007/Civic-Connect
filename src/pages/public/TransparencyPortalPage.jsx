@@ -1,7 +1,12 @@
 import { PUBLIC_WINDOW_SIZE, analyticsCoverage, coverageText, snapshotWindow } from '@/utils/municipalAnalytics'
 import { useState, useEffect, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore'
+import { collection, getDocs, limit, orderBy, query, Timestamp, where } from 'firebase/firestore'
+import {
+  createNormalizedQueryKey,
+  executeSwrDeltaQuery,
+  subscribeQueryCacheInvalidation,
+} from '@/utils/reportQueryCache'
 import {
   BarChart3,
   CheckCircle2,
@@ -78,21 +83,61 @@ export function TransparencyPortalPage({ embedMode = false }) {
 
   useEffect(() => {
     let active = true
-    getDocs(query(collection(db, 'issues'), orderBy('createdAt', 'desc'), limit(PUBLIC_WINDOW_SIZE + 1)))
-      .then((snap) => {
-        if (!active) return
-        const { records, source } = snapshotWindow(snap, PUBLIC_WINDOW_SIZE)
-        setSource(source)
-        setRawComplaints(records)
-        setLoading(false)
-      })
-      .catch(() => {
+    const cacheKey = createNormalizedQueryKey('public-transparency', {
+      windowSize: PUBLIC_WINDOW_SIZE,
+    })
+
+    const runLoad = (forceRevalidate = false) => {
+      executeSwrDeltaQuery({
+        cacheKey,
+        namespace: 'public-transparency',
+        forceRevalidate,
+        mergeOptions: { sortField: 'createdAt', direction: 'desc', maxItems: PUBLIC_WINDOW_SIZE },
+        fetchFull: async () => {
+          const snap = await getDocs(
+            query(collection(db, 'issues'), orderBy('createdAt', 'desc'), limit(PUBLIC_WINDOW_SIZE + 1))
+          )
+          const { records, source: nextSource } = snapshotWindow(snap, PUBLIC_WINDOW_SIZE)
+          return { data: records, meta: { source: nextSource } }
+        },
+        fetchDelta: async (watermarkMs) => {
+          const cursorTs = Timestamp?.fromMillis ? Timestamp.fromMillis(watermarkMs) : new Date(watermarkMs)
+          const snap = await getDocs(
+            query(
+              collection(db, 'issues'),
+              where('updatedAt', '>', cursorTs),
+              orderBy('updatedAt', 'desc'),
+              limit(PUBLIC_WINDOW_SIZE)
+            )
+          )
+          const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          return { data: docs }
+        },
+        onData: (records, info) => {
+          if (!active) return
+          if (info?.meta?.source) setSource(info.meta.source)
+          setRawComplaints(records)
+          setFailed(false)
+          setLoading(false)
+        },
+      }).catch(() => {
         if (!active) return
         setFailed(true)
         setLoading(false)
       })
+    }
+
+    runLoad(false)
+    const unsubscribe = subscribeQueryCacheInvalidation(
+      () => {
+        if (active) runLoad(true)
+      },
+      { namespace: 'public-transparency' }
+    )
+
     return () => {
       active = false
+      unsubscribe()
     }
   }, [])
 
