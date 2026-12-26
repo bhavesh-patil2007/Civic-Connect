@@ -15,6 +15,7 @@
     "test:security": "node scripts/run-emulator-tests.mjs",
     "test:storage-rules": "node scripts/run-emulator-tests.mjs --storage-only",
     "test:rules": "npx --yes firebase-tools@15.36.0 emulators:exec --only firestore --project demo-civic-connect \"vitest run --config vitest.rules.config.js\"",
+    "test:chaos": "vitest run src/firebase/chaosConcurrency.test.js",
     "deploy:rules": "npx --yes firebase-tools@15.36.0 deploy --only firestore:rules",
     "report:bundle-size": "node scripts/report-bundle-size.mjs",
     "postinstall": "node -e \"const fs = require('fs'); if (fs.existsSync('.env.example') && !fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');\"",
