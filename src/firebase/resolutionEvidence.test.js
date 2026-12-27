@@ -20,6 +20,9 @@ vi.mock('firebase/storage', () => ({
   deleteObject: mocks.deleteObject,
 }))
 
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
 describe('Resolution and Dispute Evidence Storage (#253)', () => {
   const fakeStorage = {}
 
@@ -31,7 +34,7 @@ describe('Resolution and Dispute Evidence Storage (#253)', () => {
 
   describe('uploadResolutionProof', () => {
     it('uploads resolution proof to complaint-resolution-proof/{complaintId}/{filename}', async () => {
-      const file = new File(['proof-bytes'], 'repaired-pipe.jpg', { type: 'image/jpeg' })
+      const file = new File([JPEG_BYTES], 'repaired-pipe.jpg', { type: 'image/jpeg' })
       const res = await uploadResolutionProof(file, 'CMP-2026-0001', fakeStorage)
 
       expect(res.downloadUrl).toBe('https://firebasestorage.googleapis.com/download/test-url')
@@ -62,7 +65,7 @@ describe('Resolution and Dispute Evidence Storage (#253)', () => {
 
   describe('uploadDisputePhoto', () => {
     it('uploads citizen dispute photo to complaint-disputes/{complaintId}/{filename}', async () => {
-      const file = new File(['dispute-bytes'], 'broken-again.png', { type: 'image/png' })
+      const file = new File([PNG_BYTES], 'broken-again.png', { type: 'image/png' })
       const res = await uploadDisputePhoto(file, 'CMP-2026-0001', fakeStorage)
 
       expect(res.downloadUrl).toBe('https://firebasestorage.googleapis.com/download/test-url')
