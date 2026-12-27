@@ -59,6 +59,10 @@ vi.mock('./services', () => ({
   storage: {},
 }))
 
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
+const WEBP_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50])
+
 describe('Firebase Storage Helper', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -74,7 +78,7 @@ describe('Firebase Storage Helper', () => {
   })
 
   it('names a complaint photo for its upload attempt without changing folder depth', async () => {
-    const file = new File(['photo'], 'front page.png', { type: 'image/png' })
+    const file = new File([PNG_BYTES], 'front page.png', { type: 'image/png' })
     const result = await uploadComplaintPhoto(file, 'local-1', {}, 'abc-123')
     expect(result.path).toBe('complaint-photos/local-1/attempt-abc-123-front_page.png')
   })
@@ -180,7 +184,7 @@ describe('Firebase Storage Helper', () => {
     it('uploads to path complaint-photos/{complaintId}/{filename} and returns download URL', async () => {
       const { ref, uploadBytesResumable, getBytes, getDownloadURL } = await import('firebase/storage')
       const fakeStorage = {}
-      const file = new File(['image-content'], 'evidence.jpg', { type: 'image/jpeg' })
+      const file = new File([JPEG_BYTES], 'evidence.jpg', { type: 'image/jpeg' })
       const onProgress = vi.fn()
 
       const result = await uploadComplaintPhoto(file, 'CMP-2026-0001', fakeStorage, onProgress)
@@ -309,7 +313,7 @@ describe('Firebase Storage Helper', () => {
     it('uploads valid profile photo to profile-photos/{userId}/ path', async () => {
       const { ref, uploadBytes, getDownloadURL } = await import('firebase/storage')
       const fakeStorage = {}
-      const file = new File(['webp-bytes'], 'my avatar.webp', { type: 'image/webp' })
+      const file = new File([WEBP_BYTES], 'my avatar.webp', { type: 'image/webp' })
 
       const result = await uploadProfilePhoto(file, 'user-123', fakeStorage)
 
