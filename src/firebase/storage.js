@@ -334,12 +334,12 @@ export async function uploadComplaintPhoto(
   }
 
   const validation = validateComplaintPhoto(file)
+  if (!validation.valid) {
+    throw new Error(validation.error)
+  }
   const signatureValidation = await validateImageSignature(file, ['jpeg', 'png'])
   if (!signatureValidation.valid) {
     throw new Error(signatureValidation.error)
-  }
-  if (!validation.valid) {
-    throw new Error(validation.error)
   }
 
   const cleanFilename = `${attemptId ? `attempt-${attemptId}-` : ''}${sanitizeFilename(file.name)}`
@@ -420,12 +420,12 @@ export async function uploadProfilePhoto(file, userId, customStorage = storage) 
   }
 
   const validation = validateProfilePhoto(file)
+  if (!validation.valid) {
+    throw new Error(validation.error)
+  }
   const signatureValidation = await validateImageSignature(file, ['jpeg', 'png', 'webp'])
   if (!signatureValidation.valid) {
     throw new Error(signatureValidation.error)
-  }
-  if (!validation.valid) {
-    throw new Error(validation.error)
   }
 
   const cleanFilename = sanitizeFilename(file.name)
@@ -623,12 +623,12 @@ export async function uploadResolutionProof(file, complaintId, customStorage = s
     throw new Error('A valid complaint ID is required for resolution proof upload.')
   }
   const validation = validateComplaintPhoto(file)
+  if (!validation.valid) {
+    throw new Error(validation.error)
+  }
   const signatureValidation = await validateImageSignature(file, ['jpeg', 'png'])
   if (!signatureValidation.valid) {
     throw new Error(signatureValidation.error)
-  }
-  if (!validation.valid) {
-    throw new Error(validation.error)
   }
 
   const cleanFilename = sanitizeFilename(file.name)
@@ -697,12 +697,12 @@ export async function uploadDisputePhoto(file, complaintId, customStorage = stor
     throw new Error('A valid complaint ID is required for dispute photo upload.')
   }
   const validation = validateComplaintPhoto(file)
+  if (!validation.valid) {
+    throw new Error(validation.error)
+  }
   const signatureValidation = await validateImageSignature(file, ['jpeg', 'png'])
   if (!signatureValidation.valid) {
     throw new Error(signatureValidation.error)
-  }
-  if (!validation.valid) {
-    throw new Error(validation.error)
   }
 
   const cleanFilename = sanitizeFilename(file.name)
