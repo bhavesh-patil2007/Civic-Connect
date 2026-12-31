@@ -255,3 +255,204 @@ export function buildWorkOrderNavigationUrls(stops = []) {
     firstStopGeoUrl: buildStopGeoIntentUrl(validStops[0].latitude, validStops[0].longitude, validStops[0].title),
   }
 }
+
+const DUP_EARTH_RADIUS_M = 6_371_000
+
+function toRad(deg) {
+  return (deg * Math.PI) / 180
+}
+
+function pairDistanceMeters(a, b) {
+  const lat1 = Number(a?.latitude ?? a?.lat)
+  const lng1 = Number(a?.longitude ?? a?.lng)
+  const lat2 = Number(b?.latitude ?? b?.lat)
+  const lng2 = Number(b?.longitude ?? b?.lng)
+  if (
+    !Number.isFinite(lat1) ||
+    !Number.isFinite(lng1) ||
+    !Number.isFinite(lat2) ||
+    !Number.isFinite(lng2)
+  ) {
+    return null
+  }
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const sinA = Math.sin(dLat / 2)
+  const sinB = Math.sin(dLng / 2)
+  const h = sinA * sinA + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * sinB * sinB
+  return 2 * DUP_EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+function extractMillis(report) {
+  const raw = report?.createdAt ?? report?.timestamp
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+  if (raw instanceof Date) return raw.getTime()
+  if (raw && typeof raw.toMillis === 'function') return raw.toMillis()
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+function buildTextGrams(report) {
+  const raw = `${report?.title || ''} ${report?.description || ''}`
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const grams = new Set()
+  if (!raw) return grams
+  for (const token of raw.split(' ')) {
+    if (token.length >= 2) grams.add(`w:${token}`)
+  }
+  const compact = raw.replace(/\s+/g, '')
+  if (compact.length >= 3) {
+    for (let i = 0; i <= compact.length - 3; i += 1) {
+      grams.add(`t:${compact.slice(i, i + 3)}`)
+    }
+  }
+  return grams
+}
+
+function jaccardSimilarity(setA, setB) {
+  if (setA.size === 0 || setB.size === 0) return 0
+  let intersection = 0
+  for (const item of setA) {
+    if (setB.has(item)) intersection += 1
+  }
+  const union = setA.size + setB.size - intersection
+  return union > 0 ? intersection / union : 0
+}
+
+/**
+ * Computes an explainable multi-signal duplicate similarity score in [0, 1].
+ */
+export function scoreDuplicatePair(
+  a,
+  b,
+  {
+    maxDistanceMeters = 250,
+    maxWindowMs = 72 * 60 * 60 * 1000,
+    threshold = 0.65,
+    weights = { spatial: 0.35, temporal: 0.15, category: 0.2, text: 0.3 },
+  } = {}
+) {
+  const distanceMeters = pairDistanceMeters(a, b)
+  const spatial =
+    distanceMeters === null
+      ? 0
+      : Math.max(0, 1 - distanceMeters / Math.max(1, maxDistanceMeters))
+
+  const tsA = extractMillis(a)
+  const tsB = extractMillis(b)
+  const temporal =
+    tsA === null || tsB === null
+      ? 0
+      : Math.max(0, 1 - Math.abs(tsA - tsB) / Math.max(1, maxWindowMs))
+
+  const catA = String(a?.category || '').trim().toLowerCase()
+  const catB = String(b?.category || '').trim().toLowerCase()
+  const category = catA && catB && catA === catB ? 1 : 0
+
+  const text = jaccardSimilarity(buildTextGrams(a), buildTextGrams(b))
+
+  const weightSum =
+    weights.spatial + weights.temporal + weights.category + weights.text || 1
+  const composite = Number(
+    (
+      (spatial * weights.spatial +
+        temporal * weights.temporal +
+        category * weights.category +
+        text * weights.text) /
+      weightSum
+    ).toFixed(4)
+  )
+
+  return {
+    spatial: Number(spatial.toFixed(4)),
+    temporal: Number(temporal.toFixed(4)),
+    category,
+    text: Number(text.toFixed(4)),
+    composite,
+    distanceMeters: distanceMeters === null ? null : Math.round(distanceMeters),
+    isDuplicate: composite >= threshold,
+  }
+}
+
+/**
+ * Deterministically clusters candidate duplicate reports using union-find,
+ * producing identical output regardless of input array order.
+ */
+export function clusterDuplicateReports(reports = [], options = {}) {
+  const normalized = (Array.isArray(reports) ? reports : [])
+    .filter((r) => r && typeof r === 'object' && r.id)
+    .slice()
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+
+  const n = normalized.length
+  const parent = Array.from({ length: n }, (_, i) => i)
+
+  const find = (x) => {
+    let root = x
+    while (parent[root] !== root) root = parent[root]
+    while (parent[x] !== root) {
+      const next = parent[x]
+      parent[x] = root
+      x = next
+    }
+    return root
+  }
+
+  const union = (x, y) => {
+    const rx = find(x)
+    const ry = find(y)
+    if (rx !== ry) {
+      if (rx < ry) parent[ry] = rx
+      else parent[rx] = ry
+    }
+  }
+
+  const pairs = []
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      const score = scoreDuplicatePair(normalized[i], normalized[j], options)
+      if (score.isDuplicate) {
+        union(i, j)
+        pairs.push({
+          aId: normalized[i].id,
+          bId: normalized[j].id,
+          score,
+        })
+      }
+    }
+  }
+
+  const groups = new Map()
+  for (let i = 0; i < n; i += 1) {
+    const root = find(i)
+    if (!groups.has(root)) groups.set(root, [])
+    groups.get(root).push(normalized[i])
+  }
+
+  const clusters = Array.from(groups.values())
+    .map((members) => {
+      const orderedMembers = members.slice().sort((a, b) => {
+        const tsA = extractMillis(a) ?? Infinity
+        const tsB = extractMillis(b) ?? Infinity
+        if (tsA !== tsB) return tsA - tsB
+        return String(a.id).localeCompare(String(b.id))
+      })
+      const primary = orderedMembers[0]
+      return {
+        clusterId: `DUP-${primary.id}`,
+        primaryReportId: primary.id,
+        memberIds: orderedMembers.map((m) => m.id).sort((a, b) => String(a).localeCompare(String(b))),
+        size: orderedMembers.length,
+        isDuplicateCluster: orderedMembers.length > 1,
+      }
+    })
+    .sort((a, b) => String(a.primaryReportId).localeCompare(String(b.primaryReportId)))
+
+  return { clusters, pairs }
+}
