@@ -70,6 +70,61 @@ export function validateComplaintPhoto(file) {
   })
 }
 
+const ATTACHMENT_MIME_TO_EXT = {
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/jpg': ['jpg', 'jpeg'],
+  'image/png': ['png'],
+}
+
+const ATTACHMENT_EXT_TO_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+}
+
+/**
+ * Validates complaint attachment filename, extension, MIME type, and size
+ * without mutating the supplied File object.
+ */
+export function validateComplaintAttachmentMetadata(file, { maxBytes = MAX_PHOTO_SIZE_BYTES } = {}) {
+  if (!file || typeof file !== 'object') {
+    return { valid: false, code: 'INVALID_FILE', error: 'Please select a photo file.' }
+  }
+  const size = Number(file.size ?? 0)
+  if (!Number.isFinite(size) || size <= 0) {
+    return { valid: false, code: 'EMPTY_FILE', error: 'Selected file is empty.' }
+  }
+  if (size > maxBytes) {
+    return { valid: false, code: 'FILE_TOO_LARGE', error: 'File size exceeds 5MB limit.' }
+  }
+
+  const filename = String(file.name || '').trim()
+  const extMatch = filename.toLowerCase().match(/\.([a-z0-9]+)$/)
+  const extension = extMatch ? extMatch[1] : ''
+  if (!extension || !ATTACHMENT_EXT_TO_MIME[extension]) {
+    return { valid: false, code: 'UNSUPPORTED_EXTENSION', error: 'Unsupported file extension.' }
+  }
+
+  const declaredMime = String(file.type || '').trim().toLowerCase()
+  const mimeType = declaredMime || ATTACHMENT_EXT_TO_MIME[extension]
+  if (!ATTACHMENT_MIME_TO_EXT[mimeType]) {
+    return { valid: false, code: 'UNSUPPORTED_MIME', error: 'Unsupported MIME type.' }
+  }
+  if (!ATTACHMENT_MIME_TO_EXT[mimeType].includes(extension)) {
+    return { valid: false, code: 'MIME_EXTENSION_MISMATCH', error: 'MIME type does not match file extension.' }
+  }
+
+  return {
+    valid: true,
+    metadata: {
+      filename,
+      extension,
+      mimeType,
+      size,
+    },
+  }
+}
+
 /**
  * Validates a user profile photo file.
  * - Must be within 2MB limit
