@@ -69,3 +69,37 @@ export function resolveSeasonalPriority({
   }
   return basePriority || 'Medium'
 }
+
+/**
+ * Formats a compact SLA countdown badge state (`{ overdue, text }`) for admin tables.
+ * Returns `null` when a complaint has no SLA deadline or is already terminal.
+ */
+export function formatCompactSlaCountdown(complaint, nowMs = Date.now()) {
+  if (!complaint || typeof complaint !== 'object') return null
+  if (['Resolved', 'Rejected', 'Merged - Duplicate'].includes(complaint.status)) return null
+
+  const raw = complaint.slaDeadline
+  if (!raw) return null
+  const deadlineMs =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw?.toMillis === 'function'
+        ? raw.toMillis()
+        : typeof raw?.seconds === 'number'
+          ? raw.seconds * 1000
+          : Date.parse(String(raw))
+
+  if (!Number.isFinite(deadlineMs)) return null
+
+  const diffMs = deadlineMs - nowMs
+  const overdue = diffMs < 0
+  const absMinutes = Math.floor(Math.abs(diffMs) / 60_000)
+  const hours = Math.floor(absMinutes / 60)
+  const mins = absMinutes % 60
+  const label = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`
+
+  return {
+    overdue,
+    text: overdue ? `${label} overdue` : `${label} left`,
+  }
+}

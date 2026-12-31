@@ -492,11 +492,23 @@ service cloud.firestore {
         let diff = request.resource.data.diff(resource.data);
         let disputeData = request.resource.data.get('dispute', {});
         let allowedReasons = ['WORK_INCOMPLETE', 'INCORRECT_LOCATION', 'POOR_QUALITY', 'OTHER'];
+        let prevHistory = resource.data.get('appealHistory', []);
+        let newHistory = request.resource.data.get('appealHistory', []);
         return resource.data.status == 'Pending Verification' &&
                request.resource.data.status == 'Disputed' &&
                (deadline == null || request.time <= deadline) &&
-               diff.affectedKeys().hasOnly(['status', 'dispute', 'disputedAt', 'updatedAt', 'disputeCount',
-                 'auditEventCount', 'auditChainHeadHash']) &&
+               diff.affectedKeys().hasOnly(['status', 'dispute', 'appealHistory', 'disputedAt', 'updatedAt',
+                 'disputeCount', 'auditEventCount', 'auditChainHeadHash']) &&
+               (!diff.affectedKeys().hasAny(['appealHistory']) ||
+                 (prevHistory is list &&
+                  newHistory is list &&
+                  newHistory.size() == prevHistory.size() + 1 &&
+                  newHistory.size() <= 50 &&
+                  newHistory == prevHistory.concat([newHistory[prevHistory.size()]]) &&
+                  newHistory[prevHistory.size()] is map &&
+                  newHistory[prevHistory.size()].get('reason', '') in allowedReasons &&
+                  isNonEmptyString(newHistory[prevHistory.size()].get('explanation', ''), 2000) &&
+                  newHistory[prevHistory.size()].get('disputedBy', '') == request.auth.uid)) &&
                isValidAuditAppend() &&
                disputeData is map &&
                disputeData.get('reason', '') in allowedReasons &&

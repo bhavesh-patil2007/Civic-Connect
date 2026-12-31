@@ -12,6 +12,7 @@ import {
   collection, query, where, getDocs,
 } from 'firebase/firestore'
 import { db } from '@/firebase/services'
+import { subscribeActiveSeasonalMode } from '@/firebase/seasonalModes'
 import { endorseComplaint, toggleUpvote } from '@/firebase/endorseComplaint'
 import { getDisplayId } from '@/firebase/complaintId'
 import { validateComplaintPhoto } from '@/firebase/storage'
@@ -742,6 +743,12 @@ const remaining = getRemainingCooldown(user?.uid)
         setSubmitting(false)
         return
       }
+
+      const resolvedPriority =
+        triageSeverity ||
+        aiTriageResult?.severity ||
+        seasonalModeConfig?.defaultPriority ||
+        'Medium'
 
       const complaint = {
         ...fields,
