@@ -320,7 +320,14 @@ it('publishes the registered profile after its writes complete', async () => {
   await new Promise(setImmediate)
   expect(route()).toBe('loading')
   expect(setDoc).toHaveBeenCalledWith('users/a', {
-    name: 'New account', email: user.email, role: 'citizen', createdAt: 'server-time',
+    name: 'New account',
+    email: user.email,
+    role: 'citizen',
+    createdAt: 'server-time',
+    trustScore: 0,
+    trustTier: 'Newcomer',
+    verifiedReportsCount: 0,
+    rejectedReportsCount: 0,
   })
   write.resolve()
   const result = await registration

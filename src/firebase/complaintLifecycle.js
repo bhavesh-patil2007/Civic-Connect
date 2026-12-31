@@ -15,6 +15,11 @@ import {
 const ACTIVE_STATUSES = Object.freeze(['Pending', 'In Progress', 'Reopened'])
 const TERMINAL_STATUSES = Object.freeze(['Resolved', 'Rejected', 'Merged - Duplicate'])
 
+function safeNowTimestamp() {
+  if (typeof Timestamp?.now === 'function') return Timestamp.now()
+  return { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 }
+}
+
 /**
  * Commits a complaint status transition inside a Firestore transaction.
  *
@@ -587,7 +592,7 @@ export async function disputeComplaintResolution(
     }
 
     const now = serverTimestamp()
-    const appealHistoryTimestamp = Timestamp.now()
+    const appealHistoryTimestamp = safeNowTimestamp()
     const previousAppeals = Array.isArray(complaint.appealHistory)
       ? [...complaint.appealHistory]
       : []
@@ -692,7 +697,7 @@ export async function reviewComplaintDispute(
     }
 
     const now = serverTimestamp()
-    const reviewHistoryTimestamp = Timestamp.now()
+    const reviewHistoryTimestamp = safeNowTimestamp()
     const disputeReview = {
       appealId: complaint.dispute?.appealId || null,
       outcome,
