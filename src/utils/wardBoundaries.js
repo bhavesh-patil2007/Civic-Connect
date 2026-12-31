@@ -222,3 +222,235 @@ export function getAllZones(featureCollection = WARD_BOUNDARIES_GEOJSON) {
   }
   return Array.from(zones)
 }
+
+const EARTH_RADIUS_METERS = 6_371_000
+const DEFAULT_EPSILON = 1e-9
+
+function toRadians(deg) {
+  return (deg * Math.PI) / 180
+}
+
+function approxDistanceMeters(lat1, lng1, lat2, lng2) {
+  const dLat = toRadians(lat2 - lat1)
+  const dLng = toRadians(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+
+function isValidLatLng(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  )
+}
+
+function normalizeClosedRing(ring) {
+  const valid = []
+  for (const pt of Array.isArray(ring) ? ring : []) {
+    if (!Array.isArray(pt) || pt.length < 2) continue
+    const lng = Number(pt[0])
+    const lat = Number(pt[1])
+    if (isValidLatLng(lat, lng)) {
+      valid.push([lng, lat])
+    }
+  }
+  if (valid.length < 3) return []
+  const first = valid[0]
+  const last = valid[valid.length - 1]
+  if (first[0] !== last[0] || first[1] !== last[1]) {
+    valid.push([first[0], first[1]])
+  }
+  return valid
+}
+
+function computeRingAabb(ring) {
+  let minLng = Infinity
+  let maxLng = -Infinity
+  let minLat = Infinity
+  let maxLat = -Infinity
+  for (const [lng, lat] of ring) {
+    if (lng < minLng) minLng = lng
+    if (lng > maxLng) maxLng = lng
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+  }
+  return { minLng, maxLng, minLat, maxLat }
+}
+
+function pointOnSegment(lng, lat, x1, y1, x2, y2, eps = DEFAULT_EPSILON) {
+  const cross = (lat - y1) * (x2 - x1) - (lng - x1) * (y2 - y1)
+  if (Math.abs(cross) > eps * Math.max(1, Math.hypot(x2 - x1, y2 - y1))) return false
+  const minX = Math.min(x1, x2) - eps
+  const maxX = Math.max(x1, x2) + eps
+  const minY = Math.min(y1, y2) - eps
+  const maxY = Math.max(y1, y2) + eps
+  return lng >= minX && lng <= maxX && lat >= minY && lat <= maxY
+}
+
+function classifyPointInRing(lng, lat, ring, eps = DEFAULT_EPSILON) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]
+    const [xj, yj] = ring[j]
+    if (pointOnSegment(lng, lat, xi, yi, xj, yj, eps)) {
+      return 'boundary'
+    }
+    const intersects =
+      yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    if (intersects) inside = !inside
+  }
+  return inside ? 'interior' : 'outside'
+}
+
+/**
+ * Builds an AABB-accelerated spatial index for fast, deterministic ward lookup.
+ */
+export function createWardSpatialIndex(featureCollection = WARD_BOUNDARIES_GEOJSON) {
+  const features = Array.isArray(featureCollection?.features) ? featureCollection.features : []
+  const entries = []
+
+  for (let i = 0; i < features.length; i += 1) {
+    const feature = features[i]
+    if (feature?.geometry?.type !== 'Polygon') continue
+    const ring = normalizeClosedRing(feature.geometry.coordinates?.[0])
+    if (ring.length < 4) continue
+
+    const props = feature.properties || {}
+    const wardId = props.wardId || feature.id || `WARD-${i + 1}`
+    const bbox = computeRingAabb(ring)
+    const uniqueVerts = ring.slice(0, -1)
+    const centerLat = uniqueVerts.reduce((s, p) => s + p[1], 0) / uniqueVerts.length
+    const centerLng = uniqueVerts.reduce((s, p) => s + p[0], 0) / uniqueVerts.length
+
+    entries.push({
+      wardId,
+      wardName: props.wardName || `Municipal Ward ${i + 1}`,
+      zoneName: props.zoneName || 'Municipal Zone',
+      bbox,
+      ring,
+      center: [centerLat, centerLng],
+    })
+  }
+
+  entries.sort((a, b) => String(a.wardId).localeCompare(String(b.wardId)))
+  return { entries }
+}
+
+/**
+ * Resolves a coordinate against a precomputed ward spatial index (or GeoJSON)
+ * with AABB pruning, boundary/vertex classification, and nearest fallback.
+ */
+export function resolveWardWithSpatialIndex(
+  coords,
+  indexOrCollection = WARD_BOUNDARIES_GEOJSON,
+  { allowNearestFallback = true, maxFallbackMeters = Infinity, epsilon = DEFAULT_EPSILON } = {}
+) {
+  const lat = Array.isArray(coords) ? Number(coords[0]) : Number(coords?.lat ?? coords?.latitude)
+  const lng = Array.isArray(coords) ? Number(coords[1]) : Number(coords?.lng ?? coords?.longitude)
+
+  if (!isValidLatLng(lat, lng)) {
+    return {
+      wardId: null,
+      ward: null,
+      matchType: 'none',
+      distanceMeters: null,
+      candidateCount: 0,
+      checkedPolygons: 0,
+    }
+  }
+
+  const index = Array.isArray(indexOrCollection?.entries)
+    ? indexOrCollection
+    : createWardSpatialIndex(indexOrCollection)
+
+  let candidateCount = 0
+  let checkedPolygons = 0
+  let boundaryHit = null
+
+  for (const entry of index.entries) {
+    const { minLng, maxLng, minLat, maxLat } = entry.bbox
+    if (
+      lng < minLng - epsilon ||
+      lng > maxLng + epsilon ||
+      lat < minLat - epsilon ||
+      lat > maxLat + epsilon
+    ) {
+      continue
+    }
+
+    candidateCount += 1
+    checkedPolygons += 1
+    const hit = classifyPointInRing(lng, lat, entry.ring, epsilon)
+    if (hit === 'interior') {
+      return {
+        wardId: entry.wardId,
+        ward: entry,
+        matchType: 'interior',
+        distanceMeters: 0,
+        candidateCount,
+        checkedPolygons,
+      }
+    }
+    if (hit === 'boundary' && !boundaryHit) {
+      boundaryHit = entry
+    }
+  }
+
+  if (boundaryHit) {
+    return {
+      wardId: boundaryHit.wardId,
+      ward: boundaryHit,
+      matchType: 'boundary',
+      distanceMeters: 0,
+      candidateCount,
+      checkedPolygons,
+    }
+  }
+
+  if (!allowNearestFallback || index.entries.length === 0) {
+    return {
+      wardId: null,
+      ward: null,
+      matchType: 'none',
+      distanceMeters: null,
+      candidateCount,
+      checkedPolygons,
+    }
+  }
+
+  let nearest = null
+  let nearestDist = Infinity
+  for (const entry of index.entries) {
+    const dist = approxDistanceMeters(lat, lng, entry.center[0], entry.center[1])
+    if (dist < nearestDist) {
+      nearestDist = dist
+      nearest = entry
+    }
+  }
+
+  if (!nearest || nearestDist > maxFallbackMeters) {
+    return {
+      wardId: null,
+      ward: null,
+      matchType: 'none',
+      distanceMeters: null,
+      candidateCount,
+      checkedPolygons,
+    }
+  }
+
+  return {
+    wardId: nearest.wardId,
+    ward: nearest,
+    matchType: 'nearest',
+    distanceMeters: Math.round(nearestDist),
+    candidateCount,
+    checkedPolygons,
+  }
+}
