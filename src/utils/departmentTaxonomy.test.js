@@ -5,6 +5,10 @@ import {
   normalizeDepartmentName,
   resolveDepartmentForCategory,
   getDepartmentAliases,
+  normalizeDepartmentId,
+  normalizeDepartmentRecord,
+  validateDepartmentRecord,
+  validateDepartmentDirectory,
 } from './departmentTaxonomy'
 
 describe('departmentTaxonomy canonical mapping (#634)', () => {

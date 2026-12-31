@@ -72,6 +72,7 @@ export function DepartmentWorkloadMonitor({
             {t('noAssignedOpenTickets')}
           </div>
         ) : (
+          <>
           <div
             data-testid="high-risk-summary"
             className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
@@ -136,6 +137,7 @@ export function DepartmentWorkloadMonitor({
               )
             })}
           </div>
+          </>
         )}
 
         <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
