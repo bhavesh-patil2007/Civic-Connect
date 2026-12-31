@@ -77,6 +77,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(),
   query: vi.fn(),
   where: vi.fn(),
+  onSnapshot: vi.fn(() => () => {}),
   getDocs: vi.fn(() => Promise.resolve({ forEach: () => {} })),
 }))
 
