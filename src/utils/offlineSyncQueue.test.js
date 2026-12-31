@@ -102,6 +102,7 @@ describe('offlineSyncQueue integration & retry logic (Issue #352)', () => {
     expect(await migrateOfflineSubmissions('owner')).toHaveLength(1)
     expect(await getQueuedSubmissions('owner')).toMatchObject([structuredClone(item)])
     await updateSubmissionState('old', SYNC_STATES.CONFLICT, { retryCount: 3 })
+    legacy.drafts.mockResolvedValue([])
     legacy.pending.mockResolvedValue([{ ...item, syncStatus: 'pending' }])
     expect(await migrateOfflineSubmissions('owner')).toEqual([])
     expect(await getQueuedSubmissions()).toMatchObject([{ ...structuredClone(item), syncState: 'conflict', retryCount: 3 }])
