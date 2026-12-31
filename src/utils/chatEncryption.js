@@ -351,3 +351,103 @@ export function decryptChatMessage(payload, complaintId = '', options = {}) {
 
   return redactPII(String(payload.content || ''))
 }
+
+export const CHAT_ENVELOPE_V3 = 3
+
+/**
+ * Encodes canonical Additional Authenticated Data binding complaint, sender,
+ * epoch, and key version to the AES-GCM authentication tag.
+ */
+export function buildChatAad({ complaintId = '', senderUid = '', epoch = 1, keyVersion = 1 } = {}) {
+  const canonical = `v${keyVersion}|${String(complaintId)}|${String(senderUid)}|e${Number(epoch)}`
+  return new TextEncoder().encode(canonical)
+}
+
+/**
+ * Derives a forward-isolated AES-256-GCM epoch key via HKDF-SHA256.
+ */
+export async function deriveHkdfEpochKey(masterSecret, { complaintId = '', epoch = 1 } = {}) {
+  if (!masterSecret || typeof masterSecret !== 'string') {
+    throw new Error('masterSecret is required for HKDF epoch key derivation.')
+  }
+  const enc = new TextEncoder()
+  const baseKey = await globalThis.crypto.subtle.importKey(
+    'raw',
+    enc.encode(masterSecret),
+    'HKDF',
+    false,
+    ['deriveKey']
+  )
+  const salt = enc.encode(`civicconnect-chat-hkdf:${String(complaintId || 'default')}`)
+  const info = enc.encode(`epoch:${Number(epoch)}`)
+  return globalThis.crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  )
+}
+
+/**
+ * Encrypts a message into a v3 HKDF + AAD-bound AES-256-GCM envelope.
+ */
+export async function encryptChatMessageV3(
+  plaintext,
+  { complaintId = '', senderUid = '', epoch = 1, keyVersion = 1, masterSecret } = {}
+) {
+  const iv = getRandomBytes(12)
+  const aesKey = await deriveHkdfEpochKey(masterSecret, { complaintId, epoch })
+  const additionalData = buildChatAad({ complaintId, senderUid, epoch, keyVersion })
+  const cipherBuffer = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData },
+    aesKey,
+    new TextEncoder().encode(String(plaintext ?? ''))
+  )
+  return {
+    version: CHAT_ENVELOPE_V3,
+    algorithm: 'AES-256-GCM-HKDF',
+    keyVersion: Number(keyVersion),
+    epoch: Number(epoch),
+    complaintId: String(complaintId),
+    senderUid: String(senderUid),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(cipherBuffer)),
+    encrypted: true,
+  }
+}
+
+/**
+ * Decrypts a v3 envelope verifying HKDF epoch key, key rotation ring, and AAD context.
+ */
+export async function decryptChatMessageV3(
+  envelope,
+  { complaintId, senderUid, masterSecret, keyRing = null } = {}
+) {
+  if (!envelope || typeof envelope !== 'object' || envelope.version !== CHAT_ENVELOPE_V3) {
+    throw new Error('Invalid v3 chat envelope.')
+  }
+  const secret =
+    (keyRing && (keyRing[envelope.keyVersion] || keyRing[envelope.epoch])) || masterSecret
+  if (!secret) {
+    throw new Error(`Missing key material for keyVersion=${envelope.keyVersion} / epoch=${envelope.epoch}.`)
+  }
+  const expectedComplaint = complaintId ?? envelope.complaintId
+  const expectedSender = senderUid ?? envelope.senderUid
+  const aesKey = await deriveHkdfEpochKey(secret, {
+    complaintId: expectedComplaint,
+    epoch: envelope.epoch,
+  })
+  const additionalData = buildChatAad({
+    complaintId: expectedComplaint,
+    senderUid: expectedSender,
+    epoch: envelope.epoch,
+    keyVersion: envelope.keyVersion,
+  })
+  const plainBuffer = await globalThis.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: base64ToBytes(envelope.iv), additionalData },
+    aesKey,
+    base64ToBytes(envelope.ciphertext)
+  )
+  return new TextDecoder().decode(plainBuffer)
+}
