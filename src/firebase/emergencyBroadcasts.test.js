@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const rt = vi.hoisted(() => ({
   batch: null,
@@ -84,12 +84,13 @@ describe('emergency broadcasts', () => {
 
   describe('severity helpers', () => {
     it('accepts only the supported severities', () => {
-      expect(isBroadcastSeverity('info')).toBe(true)
-      expect(isBroadcastSeverity('warning')).toBe(true)
-      expect(isBroadcastSeverity('emergency')).toBe(true)
-      expect(isBroadcastSeverity('critical')).toBe(true)
-      expect(isBroadcastSeverity('urgent')).toBe(false)
-      expect(isBroadcastSeverity(undefined)).toBe(false)
+      const checkSeverity = (value) => isBroadcastSeverity(value)
+      expect(checkSeverity('info')).toBe(true)
+      expect(checkSeverity('warning')).toBe(true)
+      expect(checkSeverity('emergency')).toBe(true)
+      expect(checkSeverity('critical')).toBe(true)
+      expect(checkSeverity('urgent')).toBe(false)
+      expect(checkSeverity(undefined)).toBe(false)
     })
 
     it('falls back to the advisory severity for unknown values', () => {

@@ -19,6 +19,7 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn(() => ({})),
   getDoc: mockGetDoc,
   setDoc: mockSetDoc,
+  onSnapshot: vi.fn(() => () => {}),
   serverTimestamp: vi.fn(() => 'SERVER_TIMESTAMP'),
 }))
 
