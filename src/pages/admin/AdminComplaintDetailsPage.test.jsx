@@ -12,16 +12,18 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   onSnapshotDoc: null,
+  navigate: vi.fn(),
+  user: { uid: 'admin-1', role: 'admin' },
 }))
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ id: 'issue-719' }),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => mocks.navigate,
   Link: ({ children, to }) => <a href={to}>{children}</a>,
 }))
 
 vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { uid: 'admin-1', role: 'admin' } }),
+  useAuth: () => ({ user: mocks.user }),
 }))
 
 vi.mock('react-hot-toast', () => ({
@@ -40,32 +42,38 @@ vi.mock('firebase/firestore', () => ({
   where: vi.fn(),
   orderBy: vi.fn(),
   limit: vi.fn(),
-  getDocs: vi.fn(async () => ({ docs: [] })),
+  getDocs: vi.fn(async () => ({ docs: [], forEach: () => {} })),
   getDoc: vi.fn(async () => ({ exists: () => false })),
   updateDoc: mocks.updateDoc,
   serverTimestamp: () => ({ _type: 'serverTimestamp' }),
   onSnapshot: vi.fn((ref, onNext) => {
-    if (ref?._type === 'doc') {
-      mocks.onSnapshotDoc = onNext
-      onNext({
-        exists: () => true,
-        id: 'issue-719',
-        data: () => ({
-          complaintId: 'CMP-2026-0719',
-          title: 'Broken Pipe',
-          description: 'Water main leak',
-          category: 'Water Leakage',
-          address: 'Sector 2',
-          status: 'In Progress',
-          reportedBy: 'citizen-1',
-          resolutionNotes: '',
-          createdAt: { toDate: () => new Date('2026-01-01T10:00:00Z') },
-        }),
-      })
-    } else {
-      onNext({ docs: [] })
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      if (ref?._type === 'doc') {
+        mocks.onSnapshotDoc = onNext
+        onNext({
+          exists: () => true,
+          id: 'issue-719',
+          data: () => ({
+            complaintId: 'CMP-2026-0719',
+            title: 'Broken Pipe',
+            description: 'Water main leak',
+            category: 'Water Leakage',
+            address: 'Sector 2',
+            status: 'In Progress',
+            reportedBy: 'citizen-1',
+            resolutionNotes: '',
+            createdAt: { toDate: () => new Date('2026-01-01T10:00:00Z') },
+          }),
+        })
+      } else {
+        onNext({ docs: [] })
+      }
+    })
+    return () => {
+      active = false
     }
-    return vi.fn()
   }),
 }))
 
