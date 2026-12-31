@@ -949,9 +949,12 @@ export function AdminComplaintDetailsPage() {
   }, [searchQuery, mergeOpen, id])
 
   // Fetch candidate officers for intelligent dispatch assistant
+  const hasComplaint = Boolean(complaint)
+  const complaintDept = complaint?.department
+  const complaintCat = complaint?.category
   useEffect(() => {
     let active = true
-    if (!complaint) return
+    if (!hasComplaint) return
 
     setDispatchLoading(true)
     setDispatchError(null)
@@ -972,7 +975,7 @@ export function AdminComplaintDetailsPage() {
     return () => {
       active = false
     }
-  }, [id, complaint?.department, complaint?.category, complaint])
+  }, [id, complaintDept, complaintCat, hasComplaint])
 
   // Ranked recommendations derived from current complaint & officers
   const dispatchRankings = rankCandidateOfficers(officerCandidates, complaint)
