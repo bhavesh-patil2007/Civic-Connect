@@ -160,6 +160,7 @@ export async function getSavedComplaintDrafts(
   for (const [key, value] of allEntries) {
     if (!value || typeof value !== 'object') continue
     if (value.isDraft !== true && value.recordType !== 'draft') continue
+    if (userId && value.userId && value.userId !== userId) continue
 
     if (!isValidDraft(value, userId) || isExpiredDraft(value, maxAgeMs)) {
       try {
