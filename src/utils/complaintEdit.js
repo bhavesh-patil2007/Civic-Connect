@@ -34,7 +34,7 @@ export function getChangedComplaintFields(original = {}, edited = {}) {
   const orig = original && typeof original === 'object' ? original : {}
   const next = edited && typeof edited === 'object' ? edited : {}
 
-  for (const field of Object.keys(COMPLAINT_EDIT_LIMITS)) {
+  for (const field of Object.keys(FIELD_LIMITS)) {
     if (!Object.hasOwn(next, field)) continue
     const prevVal = typeof orig[field] === 'string' ? orig[field].trim() : ''
     const nextVal = typeof next[field] === 'string' ? next[field].trim() : ''

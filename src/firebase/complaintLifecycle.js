@@ -219,25 +219,6 @@ export async function dispatchComplaintToOfficer(
       options.remarks ||
       `Dispatched to officer ${officer.name || officerId} (Score: ${candidateEvaluation.score}/100)`
 
-    const appealHistory = Array.isArray(complaint.appealHistory)
-      ? [...complaint.appealHistory]
-      : [{
-          ...(complaint.dispute || {}),
-          appealId: disputeReview.appealId,
-          appealStage: 1,
-        }]
-
-    const appealIndex = appealHistory.findIndex(
-      (appeal) => appeal.appealId === disputeReview.appealId
-    )
-
-    if (appealIndex >= 0) {
-      appealHistory[appealIndex] = {
-        ...appealHistory[appealIndex],
-        review: disputeReview,
-      }
-    }
-
     const chained = await stageChainedComplaintEvent(
       transaction,
       firestoreDb,
@@ -606,6 +587,7 @@ export async function disputeComplaintResolution(
     }
 
     const now = serverTimestamp()
+    const appealHistoryTimestamp = Timestamp.now()
     const previousAppeals = Array.isArray(complaint.appealHistory)
       ? [...complaint.appealHistory]
       : []
@@ -621,6 +603,11 @@ export async function disputeComplaintResolution(
       evidence: Array.isArray(evidence) ? evidence : [],
       disputedBy: citizenUser.uid,
       disputedAt: now,
+    }
+
+    const appealHistoryRecord = {
+      ...disputeRecord,
+      disputedAt: appealHistoryTimestamp,
     }
 
     const chained = await stageChainedComplaintEvent(
@@ -640,7 +627,7 @@ export async function disputeComplaintResolution(
     transaction.update(complaintRef, {
       status: 'Disputed',
       dispute: disputeRecord,
-      appealHistory: [...previousAppeals, disputeRecord],
+      appealHistory: [...previousAppeals, appealHistoryRecord],
       disputedAt: now,
       auditEventCount: chained.auditEventCount,
       auditChainHeadHash: chained.auditChainHeadHash,
@@ -705,6 +692,7 @@ export async function reviewComplaintDispute(
     }
 
     const now = serverTimestamp()
+    const reviewHistoryTimestamp = Timestamp.now()
     const disputeReview = {
       appealId: complaint.dispute?.appealId || null,
       outcome,
@@ -728,7 +716,10 @@ export async function reviewComplaintDispute(
     if (appealIndex >= 0) {
       appealHistory[appealIndex] = {
         ...appealHistory[appealIndex],
-        review: disputeReview,
+        review: {
+          ...disputeReview,
+          reviewedAt: reviewHistoryTimestamp,
+        },
       }
     }
 
