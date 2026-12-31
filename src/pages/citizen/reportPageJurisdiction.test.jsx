@@ -117,6 +117,7 @@ vi.mock('firebase/firestore', () => ({
   increment: vi.fn((n) => n),
   query: vi.fn(),
   where: vi.fn(),
+  onSnapshot: vi.fn(() => () => {}),
   getDocs: vi.fn(async () => ({ docs: [], forEach: vi.fn() })),
   getDocFromServer: vi.fn(async () => ({ exists: () => false, data: () => ({}) })),
 }))
